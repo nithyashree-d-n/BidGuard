@@ -6,10 +6,20 @@ from bidguard.agents.bid_leveler import (
     LeveledBidResult,
     ScopeMappingResult,
 )
+from bidguard.agents.spec_guard import (
+    RequirementEvaluation,
+    SpecGuard,
+    SpecGuardResult,
+    VendorSpecMatrix,
+)
 
 __all__ = [
     "BidLeveler",
     "BidLevelingReport",
     "LeveledBidResult",
+    "RequirementEvaluation",
     "ScopeMappingResult",
+    "SpecGuard",
+    "SpecGuardResult",
+    "VendorSpecMatrix",
 ]
