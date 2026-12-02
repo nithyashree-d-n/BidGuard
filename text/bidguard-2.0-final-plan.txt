@@ -1,0 +1,218 @@
+BidGuard 2.0 — Finalized Master Plan
+====================================
+
+Hackathon: Kaya AI Grand Challenge, Edition 2 — Track 03: Vertical Agents
+Timeline: Dec 1 – Dec 6, 2026 (5 Days to Submission)
+Core Principle: Every finding is evidence-verified, every cost adjustment is assumption-transparent, every bidder is evaluated before ranking, and nothing is fabricated.
+
+------------------------------------------------------------------------
+1. What Changed From v1.0 -> v2.0 (Executive Summary)
+------------------------------------------------------------------------
+
+BidGuard 1.0 had the right 4-agent concept (BidLeveler, SpecGuard, VendorScore, LeadTimeOracle) and local-first MCP focus, but had critical reliability gaps. BidGuard 2.0 upgrades the design across 5 top-priority pillars:
+
+1. Evidence-Based Verification (NLI Entailment, not Keyword Overlap):
+   Replaces keyword matching with hybrid retrieval + 3-way entailment classification (SUPPORTED, CONTRADICTED, NOT_ESTABLISHED) preserving exact quotes, page numbers, character offsets, and bounding boxes.
+
+2. 9-State Construction Scope Ontology:
+   Shared relational data model across all agents distinguishing INCLUDED, CONDITIONAL, EXCLUDED, NOT_ADDRESSED, ALLOWANCE, ALTERNATE, OWNER_RESPONSIBILITY, UNPRICED, and CONFLICTING.
+
+3. Evaluate Every Bidder Before Ranking:
+   Runs BidLeveler and SpecGuard on ALL bidders, and VendorScore + LeadTimeOracle on all gate-passing bidders, joined by a stable vendor_id. Price never bypasses mandatory technical/safety gates.
+
+4. Transparent, Project-Specific Cost Normalization:
+   Separates Known Scope Adjustments (costed via explicit rate/unit assumptions) from Uncertain Risk Exposure (probability x impact range), supporting INR & USD with configurable (never LLM-inferred) tax/freight rules. Outputs an Evaluated / Normalised Cost.
+
+5. Honest Delivery Forecasting & Evaluation:
+   Validates LeadTimeOracle on time-split historical delivery records where available (reporting MAE, quantile loss, and P10–P90 coverage), and clearly separates empirical industry priors from calibrated model forecasts.
+
+------------------------------------------------------------------------
+2. BidGuard 2.0 Architecture (6 Layers)
+------------------------------------------------------------------------
+
+Layer 6: HUMAN REVIEW, REPORTING & AUDIT UI
+  Side-by-side PDF evidence viewer, assumption editor, gate overrides,
+  exportable JSON + Audit Report
+    ^
+Layer 5: DECISION ENGINE (Gates + Multi-Criteria Decision Analysis)
+  Mandatory Pass/Fail Gates -> Weighted Scoring (35/30/15/15/5) ->
+  Sensitivity Analysis ("What if weights/assumptions change?")
+    ^
+Layer 4: EVIDENCE VERIFICATION & COST/FORECAST NORMALIZATION
+  - NLI Verifier (SUPPORTED / CONTRADICTED / NOT_ESTABLISHED)
+  - Cost Normalizer (Known Adjustments vs Uncertain Risk Range, INR/$)
+  - Calibrated Confidence & Escalation Gates
+    ^
+Layer 3: ANALYSIS AGENTS (Run for EVERY Bidder, Exposed via MCP)
+  [BidLeveler]    [SpecGuard]    [VendorScore]    [LeadTimeOracle]
+    ^
+Layer 2: PROCUREMENT KNOWLEDGE MODEL (SQLite Relational Store)
+  Stable IDs: tender_id, doc_version_id, requirement_id, scope_item_id,
+  vendor_id, response_id, evidence_id, audit_event_id
+    ^
+Layer 1: DOCUMENT INTAKE & QUALITY GATE
+  SHA-256 versioning, Addendum/Revision detection, Docling + fallback
+  layout parsing, Table cell-header-unit binding, Quality Gate flags
+
+MCP Exposure (Amber Integration):
+- Transport: Streamable HTTP (current MCP standard) for networked/containerized deployment + stdio for local CLI/Amber testing.
+- Tools Exposed:
+  * ingest_tender_package (Intake + Quality Gate + Requirement Register)
+  * level_bids (All-bid commercial & scope ontology extraction + cost normalization)
+  * check_compliance (Requirement-importance compliance matrix for a bidder)
+  * score_vendor (Multi-dimensional supplier assessment with fact/interpretation split)
+  * predict_lead_time (P10/P50/P90 delivery forecast + drivers + coverage metrics)
+  * evaluate_tender_package (Full pipeline: evaluates all bidders, runs gates, MCDA ranking, sensitivity analysis, and audit trail)
+
+------------------------------------------------------------------------
+3. Detailed Component Specifications
+------------------------------------------------------------------------
+
+Layer 1: Document Intake & Quality Gate
+- Immutable Provenance: Every uploaded PDF gets a doc_id, version, and sha256 hash. Parser version (e.g., docling-2.x) and OCR engine/version are logged.
+- Revision & Addendum Detection: Detects Rev A/B, Addendum #, and issue dates so superseded clauses are flagged and never silently mixed.
+- Table Context Binding: Preserves (row_header, column_header, cell_value, unit) tuples so numbers are never detached from their labels or units.
+- Pre-Agent Quality Gate: Measures per-page quality before any agent runs:
+  * Low OCR confidence / scanned-image-only pages
+  * Broken or split multi-page tables
+  * Unusual reading order / multi-column scrambling
+  * Missing/skipped page numbers or orphaned footnotes
+  * Action: High-risk pages are flagged VISUAL_REVIEW_REQUIRED and surfaced to the human reviewer rather than silently fed into scoring.
+
+Layer 2: Procurement Knowledge Model & 9-State Scope Ontology
+Stored in SQLite with strict foreign keys so every agent joins on vendor_id and requirement_id:
+- INCLUDED: Clearly included in vendor offer -> Store supporting quote + span
+- CONDITIONAL: Included only if stated condition is met -> Store condition, owner/vendor control, risk
+- EXCLUDED: Explicitly removed from scope -> Route to Cost Normalizer (Known Adjustment)
+- NOT_ADDRESSED: Silent on requirement -> Mark for RFI / Clarification; do NOT auto-price as excluded
+- ALLOWANCE: Provisional sum / limited allowance -> Capture cap, assumptions, variance risk
+- ALTERNATE: Substitute model/standard proposed -> Flag for Technical Equivalency Review
+- OWNER_RESPONSIBILITY: Assigned to buyer/owner (e.g., hoisting by others) -> Check if spec permits; price if unpermitted
+- UNPRICED: Mentioned without firm price -> Separate from confirmed inclusions
+- CONFLICTING: Contradictory statements across bid sections -> Surface both passages + escalate to human
+
+Layer 3 & 4: Evidence Verification & Agent Specifications
+
+A. NLI Evidence Verifier (Replaces Keyword Matching)
+1. Stage 1 (Hybrid Retrieval): Retrieve top-k candidate passages from the vendor PDF using BM25 + semantic embeddings, retaining page, char_start, char_end, and bbox (when available).
+2. Stage 2 (Entailment Classification): Classify (requirement_text, candidate_passage) into:
+   - SUPPORTED: Evidence confirms requirement.
+   - CONTRADICTED: Evidence conflicts (catches "not included", "except", "by others").
+   - NOT_ESTABLISHED: Insufficient/ambiguous evidence -> mark NOT_ADDRESSED / clarification.
+3. Deduplication: Repeated boilerplate in headers, footers, or appendices is deduplicated by (normalized_text_hash, scope_item_id) so clauses are never double-counted.
+4. Confidence Calibration: Confidence is calibrated per task; any CRITICAL_SAFETY_STATUTORY or CONFLICTING item is escalated regardless of model confidence.
+
+B. BidLeveler (Commercial & Scope Agent)
+- Runs across EVERY bidder.
+- Maps all line items and cover-letter/footnote qualifications onto the tender's common scope register.
+- Cost Normalization Engine:
+  * Base Bid (explicitly extracted, currency-tagged: INR or USD).
+  * Known Scope Adjustments (computed from configurable tender rate cards — e.g., freight by distance/tonnage, specialist commissioning man-days x rate, testing fees — never fixed arbitrary penalties).
+  * Uncertain Risk Exposure (separate min / expected / max range for CONDITIONAL, ALLOWANCE, and CONFLICTING items).
+  * Tax & Freight: Configured explicitly per tender (e.g., GST %, IGST/CGST, Ex-Works vs. DDP); never guessed by the LLM.
+  * Output labeled "Evaluated / Normalised Cost" with full assumption breakdown.
+
+C. SpecGuard (Requirement-Importance Compliance Agent)
+- Runs on EVERY bidder (not just the low bidder).
+- Each spec requirement is tagged with Category & Materiality:
+  * CRITICAL_SAFETY_STATUTORY -> Hard Gate + mandatory human technical sign-off.
+  * STRUCTURAL_ESSENTIAL -> Hard Gate or Major Deviation per spec.
+  * PERFORMANCE -> Numerical comparison against required value, unit, and tolerance.
+  * DOCUMENTATION -> Conditional approval if tender permits.
+  * COSMETIC_PREFERENCE -> Minor deviation.
+- Replaces raw deviation counts with a Requirement Decision Matrix explaining exactly which rule triggered the verdict (PASS_GATES, CONDITIONAL, FAIL_GATES).
+
+D. VendorScore (Multi-Dimensional Supplier Assessment)
+- Runs on gate-passing bidders (or all bidders in small tenders).
+- 7 Assessment Dimensions: Corporate Verification, Financial Capability, Technical Capability, Past Performance, Execution Capacity, Legal/Compliance Exposure, Safety & After-Sales Support.
+- Fact vs. Interpretation Separation:
+  * Verified facts store exact query date, parameters, and source URL/record (e.g., MCA status, GSTIN active status, litigation case role/status/date).
+  * Missing or unreachable registry records are marked NOT_VERIFIED — never penalized as negative performance.
+  * Never auto-disqualifies on raw litigation counts without context.
+
+E. LeadTimeOracle (Validated Delivery Forecasting)
+- Outputs P10 / P50 / P90 delivery dates + schedule buffer against target_delivery_date.
+- Data & Validation Discipline:
+  * Structured delivery schema: po_date, promised_date, dispatch_date, actual_delivery_date, equipment_category, quantity, origin, destination, vendor, partial_shipment_flag.
+  * When trained on historical records, uses time-based train/test splits (no future leakage) and reports MAE, Pinball/Quantile Loss, and empirical P10–P90 coverage (testing Conformalized Quantile Regression where sample size supports it).
+  * When real historical PO-delivery data is not available for a category, explicitly labels outputs as INDUSTRY_PRIOR_ESTIMATE with cited report sources rather than pretending it is a calibrated historical prediction.
+
+Layer 5: Transparent Multi-Criteria Decision Engine (MCDA)
+1. Step 1 — Mandatory Qualification Gates: Check all CRITICAL_SAFETY_STATUTORY, STRUCTURAL_ESSENTIAL, and mandatory legal/corporate gates. Any bidder failing a gate is excluded from ranking with exact evidence logged.
+2. Step 2 — Weighted Scoring (Gate-Passing Bidders Only): Configurable per tender category (illustrative defaults):
+   - Evaluated Cost: 35%
+   - Technical Compliance & Performance: 30%
+   - Delivery Reliability: 15%
+   - Supplier Capability & Execution Risk: 15%
+   - Warranty & After-Sales Support: 5%
+3. Step 3 — Sensitivity Analysis: Automatically computes whether the #1 ranked bidder changes under +/-10% cost assumption shifts or alternative weightings.
+
+Layer 6: Security, Prompt-Injection Defense & Auditability
+- Untrusted Document Isolation: All PDF text is treated as untrusted data. System prompts enforce strict data/instruction separation; cross-bidder isolation ensures Vendor A's PDF never enters Vendor B's context window during extraction.
+- Immutable Audit Log: Every run records tender_id, doc_hashes, parser_version, model_names, prompt_rule_version, retrieved_evidence_ids, cost_assumptions, gate_decisions, and human_overrides.
+
+------------------------------------------------------------------------
+4. Mandatory 12-Case Adversarial Benchmark Suite
+------------------------------------------------------------------------
+
+Before release/demo, BidGuard 2.0 must pass a curated, expert-keyed benchmark covering all 12 hard cases:
+1. Negation: "Factory testing is not included" vs "Factory testing is included".
+2. Exceptions: "Included except for work above 4000A bus rating".
+3. Conditional inclusions: "Commissioning included subject to owner-provided utilities".
+4. Responsibility transfer: "Unloading and hoisting by owner".
+5. Silence: Spec requires operator training; vendor omits it (NOT_ADDRESSED, not EXCLUDED).
+6. Alternates: Vendor offers equivalent model/standard (ALTERNATE + technical review).
+7. Inconsistent statements: Commercial cover letter excludes testing; technical appendix includes it (CONFLICTING).
+8. Table context: Price or tolerance extracted with its exact row heading, column heading, and unit.
+9. Document revisions: Addendum #2 modifies a clause from the original spec.
+10. Repeated text: Header/footer/appendix repetition is deduplicated (no double-counting).
+11. Ambiguous pricing: Provisional sum / allowance / optional item separated from firm price.
+12. Unverified public data: Vendor cannot be matched confidently to MCA/GST -> marked NOT_VERIFIED.
+
+------------------------------------------------------------------------
+5. 5-Day Hackathon Execution Roadmap (Dec 1 – Dec 6, 2026)
+------------------------------------------------------------------------
+
+Day 1 (Dec 1–2) — Phase 1: Intake, Ontology & Knowledge Model
+- SQLite schema (requirements, scope_items, vendors, evidence, audit_log)
+- Document Intake + SHA-256 versioning + Docling/pdfplumber parser + Quality Gate
+- 9-state Scope Ontology models (Pydantic)
+- Exit Criteria: PDFs parse with table-header binding; low-quality pages flagged; every parsed chunk has page + char offsets.
+
+Day 2 (Dec 2–3) — Phase 1 & 2: NLI Verifier + BidLeveler + Cost Normalizer
+- 2-stage NLI Evidence Verifier (SUPPORTED / CONTRADICTED / NOT_ESTABLISHED)
+- BidLeveler running across all bidders
+- Configurable INR/USD Cost Normalizer (Known Adjustments vs Uncertain Risk)
+- Exit Criteria: Passes Negation, Exceptions, Conditional, Silence, Conflict, and Deduplication tests.
+
+Day 3 (Dec 3–4) — Phase 2: SpecGuard + Decision Engine
+- SpecGuard with 5-tier materiality gates (CRITICAL_SAFETY -> COSMETIC)
+- Mandatory Gate Evaluator + Weighted MCDA + Sensitivity Analysis
+- Prompt-injection isolation & Audit Logger
+- Exit Criteria: All bidders evaluated technically before ranking; gate failures block price-only wins.
+
+Day 4 (Dec 4–5) — Phase 3: VendorScore + LeadTimeOracle + MCP Server
+- VendorScore (7 dimensions, NOT_VERIFIED handling, Indian registry adapters)
+- LeadTimeOracle (P10/P50/P90, time-split validation harness + industry priors clearly tagged)
+- FastMCP Server (Streamable HTTP + stdio)
+- Exit Criteria: All 6 MCP tools callable end-to-end; structured JSON + source citations verified.
+
+Day 5 (Dec 5–6) — Phase 4: Benchmark, Evidence UI, Docker & Submission
+- Run 12-case adversarial benchmark + report precision/recall/MAE metrics
+- Evidence Viewer UI (side-by-side requirement vs quote, cost breakdown, sensitivity)
+- README, Docker setup, 5-min demo video, 8–10 slide pitch deck
+- Exit Criteria: 12/12 benchmark cases passing; one-command run verified; submission uploaded before 11:45 PM.
+
+------------------------------------------------------------------------
+6. Manual Research / Assets Needed
+------------------------------------------------------------------------
+
+1. Real Public Tender Package (1 Spec + 2–3 Bids or Sample Quotes):
+   Check CPPP (eprocure.gov.in) or GeM (gem.gov.in) for a public electrical/MEP equipment tender PDF (e.g., 11kV/480V Switchgear, DG Set, or Chiller) + any public corrigendum/addendum.
+
+2. Real Historical Delivery Records (for LeadTimeOracle validation):
+   Any anonymized PO-to-actual-delivery CSV (columns: po_date, promised_date, actual_delivery_date, equipment_category, vendor, location). Otherwise, open public procurement delivery datasets will be used, and fallback priors will be tagged as INDUSTRY_PRIOR_ESTIMATE.
+
+3. API Keys (for live runs):
+   - LLM key (GOOGLE_API_KEY and/or OPENAI_API_KEY)
+   - Optional Indian data keys: DATA_GOV_IN_API_KEY, NEWS_API_KEY
