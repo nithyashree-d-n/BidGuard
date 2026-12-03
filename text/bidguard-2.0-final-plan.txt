@@ -1,12 +1,5 @@
 BidGuard 2.0 — Finalized Master Plan
-====================================
 
-Hackathon: Kaya AI Grand Challenge, Edition 2 — Track 03: Vertical Agents
-Timeline: Dec 1 – Dec 6, 2026 (5 Days to Submission)
-Core Principle: Every finding is evidence-verified, every cost adjustment is assumption-transparent, every bidder is evaluated before ranking, and nothing is fabricated.
-
-------------------------------------------------------------------------
-1. What Changed From v1.0 -> v2.0 (Executive Summary)
 ------------------------------------------------------------------------
 
 BidGuard 1.0 had the right 4-agent concept (BidLeveler, SpecGuard, VendorScore, LeadTimeOracle) and local-first MCP focus, but had critical reliability gaps. BidGuard 2.0 upgrades the design across 5 top-priority pillars:
