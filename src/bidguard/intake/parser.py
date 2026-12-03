@@ -13,7 +13,12 @@ from bidguard.core.exceptions import DocumentIntakeError
 from bidguard.core.hashing import sha256_file
 from bidguard.intake.quality_gate import PageQualityReport, assess_page_quality
 from bidguard.intake.revision import RevisionInfo, detect_revision_metadata
-from bidguard.intake.table_binder import BoundTable, bind_table, extract_text_tables
+from bidguard.intake.table_binder import (
+    BoundTable,
+    bind_table,
+    extract_text_tables,
+    locate_row,
+)
 from bidguard.knowledge.models import DocPage, DocumentRecord
 from bidguard.knowledge.store import KnowledgeStore
 
@@ -461,8 +466,14 @@ def _split_text_chunks(text: str) -> list[tuple[int, int, str]]:
             continue
         leading_ws = len(raw_segment) - len(raw_segment.lstrip())
         start = m.start() + leading_ws
-        end = start + len(stripped)
-        chunks.append((start, end, stripped))
+        # Each piped table row is its own chunk so one row cannot decide another.
+        for part in re.finditer(r"^[ \t]*\|[^\n]*|(?:^(?![ \t]*\|)[^\n]*\n?)+", stripped, re.MULTILINE):
+            raw_part = part.group(0)
+            body = raw_part.strip()
+            if not body:
+                continue
+            p_start = start + part.start() + len(raw_part) - len(raw_part.lstrip())
+            chunks.append((p_start, p_start + len(body), body))
     return chunks
 
 
@@ -508,6 +519,9 @@ class DocumentIntakeParser:
 
         file_hash = sha256_file(file_path)
         doc_version_id = f"{tender_id}-{file_hash[:16]}"
+        if vendor_id:
+            # Two bidders may submit identical files; each keeps its own record.
+            doc_version_id += f"-{vendor_id}"
 
         if suffix == ".pdf":
             if pdfplumber is not None:
@@ -595,16 +609,16 @@ class DocumentIntakeParser:
                 chunk_idx += 1
 
             for tbl in page_tables:
-                tbl_summary = " | ".join(tbl.headers) if tbl.headers else ""
+                t_start, t_end = locate_row(page_text, tbl.headers)
                 chunks.append(
                     ParsedChunk(
                         chunk_id=f"{doc_version_id}-p{page_num}-t{tbl.table_index}",
                         doc_version_id=doc_version_id,
                         page_number=page_num,
-                        char_start=0,
-                        char_end=len(page_text),
-                        bbox=_merge_bbox(spans, 0, len(page_text)),
-                        text=tbl_summary,
+                        char_start=t_start,
+                        char_end=t_end,
+                        bbox=_merge_bbox(spans, t_start, t_end),
+                        text=page_text[t_start:t_end],
                         chunk_type="table",
                         table_data=tbl,
                     )

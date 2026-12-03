@@ -18,9 +18,16 @@ class RevisionInfo(BaseModel):
     clause_replacements: dict[str, str] = Field(default_factory=dict)
 
 
+_REV_TOKEN = r"(?-i:[A-Z])\d*(?:\.\d+)?|\d+(?:\.\d+)?(?!\s*%)"
 _REV_PATTERNS = (
-    re.compile(r"\bRev(?:ision)?\.?\s*[:#_-]?\s*([A-Z0-9]+(?:\.[0-9]+)?)\b", re.IGNORECASE),
-    re.compile(r"(?:^|[_\-\s])Rev[_\-]?([A-Z0-9]+)(?:[_\-\s.]|$)", re.IGNORECASE),
+    # "Rev A", "Rev. 2", "Revision: B", "Revision No. 3" - a separator is mandatory,
+    # so words such as "revenue" or "review" never match.
+    re.compile(
+        rf"\bRev(?:ision)?(?:\.\s*|\s*[:#_-]\s*|\s+)(?:No\.?\s*)?({_REV_TOKEN})\b(?!\s*%)",
+        re.IGNORECASE,
+    ),
+    # Compact/file-name forms: "RevA", "_rev2", "rev_a".
+    re.compile(r"(?:^|[_\-\s])Rev[_\-]?([A-Z]|\d+)(?=[_\-\s.]|$)", re.IGNORECASE),
 )
 
 _ADDENDUM_PATTERN = re.compile(

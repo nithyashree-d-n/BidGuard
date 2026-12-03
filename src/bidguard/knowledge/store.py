@@ -35,6 +35,87 @@ def _json_dumps(value: Any) -> str:
     return json.dumps(value, ensure_ascii=False, sort_keys=True)
 
 
+_V1_TABLES = (
+    "tenders", "vendors", "documents", "doc_pages", "requirements", "scope_items",
+    "evidence", "vendor_responses", "cost_adjustments", "gate_decisions", "audit_events",
+)
+
+
+def _needs_migration(conn: sqlite3.Connection) -> bool:
+    """True for databases where vendor IDs were unique across all tenders."""
+    pk = [r["name"] for r in conn.execute("PRAGMA table_info(vendors)") if r["pk"]]
+    return pk == ["vendor_id"]
+
+
+def _migrate_global_ids(conn: sqlite3.Connection, schema_sql: str) -> None:
+    """Rebuild a v1 database so vendor/requirement/scope IDs are unique per tender."""
+    conn.commit()
+    conn.execute("PRAGMA foreign_keys = OFF")
+    conn.execute("PRAGMA legacy_alter_table = ON")
+    present = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    tables = [t for t in _V1_TABLES if t in present]
+    columns = {
+        t: [r["name"] for r in conn.execute(f"PRAGMA table_info({t})")] for t in tables
+    }
+    indexes = [
+        r[0]
+        for r in conn.execute("SELECT name FROM sqlite_master WHERE type='index' AND sql IS NOT NULL")
+    ]
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        for index in indexes:
+            conn.execute(f'DROP INDEX "{index}"')
+        for t in tables:
+            conn.execute(f"ALTER TABLE {t} RENAME TO {t}_v1")
+        for statement in schema_sql.split(";"):
+            if statement.strip() and not statement.strip().upper().startswith("PRAGMA"):
+                conn.execute(statement)
+        for t in tables:
+            cols = ", ".join(columns[t])
+            conn.execute(f"INSERT INTO {t} ({cols}) SELECT {cols} FROM {t}_v1")
+        # v1 stored a vendor only under its first tender. Restore the missing rows with a
+        # zero price: the other tender's price is unknown, and must not be guessed.
+        conn.execute(
+            """
+            INSERT OR IGNORE INTO vendors
+                (vendor_id, tender_id, name, gstin, cin, base_bid_amount, currency, status)
+            SELECT DISTINCT v.vendor_id, x.tender_id, v.name, v.gstin, v.cin, 0.0,
+                   v.currency, v.status
+            FROM (SELECT tender_id, vendor_id FROM documents
+                  UNION SELECT tender_id, vendor_id FROM vendor_responses
+                  UNION SELECT tender_id, vendor_id FROM cost_adjustments
+                  UNION SELECT tender_id, vendor_id FROM gate_decisions) x
+            JOIN vendors_v1 v ON v.vendor_id = x.vendor_id
+            """
+        )
+        # Drop links that pointed at another tender's requirement or scope item.
+        for t, col, target in (
+            ("vendor_responses", "requirement_id", "requirements"),
+            ("gate_decisions", "requirement_id", "requirements"),
+            ("vendor_responses", "scope_item_id", "scope_items"),
+            ("cost_adjustments", "scope_item_id", "scope_items"),
+        ):
+            conn.execute(
+                f"UPDATE {t} SET {col} = NULL WHERE {col} IS NOT NULL AND NOT EXISTS "
+                f"(SELECT 1 FROM {target} q WHERE q.tender_id = {t}.tender_id AND q.{col} = {t}.{col})"
+            )
+        for t in tables:
+            conn.execute(f"DROP TABLE {t}_v1")
+        if conn.execute("PRAGMA foreign_key_check").fetchone() is not None:
+            raise sqlite3.IntegrityError("Database upgrade found inconsistent rows; nothing changed.")
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.execute("PRAGMA legacy_alter_table = OFF")
+        conn.execute("PRAGMA foreign_keys = ON")
+
+
+def _update_clause(key: str, *fields: str) -> str:
+    return f" ON CONFLICT({key}) DO UPDATE SET " + ", ".join(f"{x} = excluded.{x}" for x in fields)
+
+
 class KnowledgeStore:
     """SQLite-backed knowledge store enforcing foreign keys and structured provenance."""
 
@@ -82,12 +163,14 @@ class KnowledgeStore:
         """Initialize SQLite tables and indexes from schema.sql."""
         schema_sql = _SCHEMA_PATH.read_text(encoding="utf-8")
         with self._connect() as conn:
+            if _needs_migration(conn):
+                _migrate_global_ids(conn, schema_sql)
             conn.executescript(schema_sql)
             conn.execute("PRAGMA foreign_keys = ON;")
 
     # --- Tenders ---
 
-    def create_tender(self, tender: Tender) -> Tender:
+    def create_tender(self, tender: Tender, *, update: bool = False) -> Tender:
         """Insert a new tender record."""
         with self._connect() as conn:
             conn.execute(
@@ -96,7 +179,8 @@ class KnowledgeStore:
                     tender_id, title, currency, target_delivery_date,
                     tax_config_json, rate_card_json, created_at
                 ) VALUES (?, ?, ?, ?, ?, ?, ?)
-                """,
+                """
+                + (_update_clause("tender_id", "title", "currency", "target_delivery_date", "tax_config_json", "rate_card_json") if update else ""),
                 (
                     tender.tender_id,
                     tender.title,
@@ -140,7 +224,7 @@ class KnowledgeStore:
 
     # --- Vendors ---
 
-    def add_vendor(self, vendor: Vendor) -> Vendor:
+    def add_vendor(self, vendor: Vendor, *, update: bool = False) -> Vendor:
         """Insert a vendor participating in a tender."""
         with self._connect() as conn:
             conn.execute(
@@ -149,7 +233,8 @@ class KnowledgeStore:
                     vendor_id, tender_id, name, gstin, cin,
                     base_bid_amount, currency, status
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                """,
+                """
+                + (_update_clause("tender_id, vendor_id", "name", "gstin", "cin", "base_bid_amount", "currency", "status") if update else ""),
                 (
                     vendor.vendor_id,
                     vendor.tender_id,
@@ -163,14 +248,18 @@ class KnowledgeStore:
             )
         return vendor
 
-    def get_vendor(self, vendor_id: str) -> Vendor | None:
-        """Fetch a vendor by ID, or None if not found."""
+    def get_vendor(self, vendor_id: str, tender_id: str | None = None) -> Vendor | None:
+        """Fetch a vendor. tender_id is required once a vendor bids on several tenders."""
+        query = "SELECT * FROM vendors WHERE vendor_id = ?"
+        params: list[Any] = [vendor_id]
+        if tender_id is not None:
+            query += " AND tender_id = ?"
+            params.append(tender_id)
         with self._connect() as conn:
-            row = conn.execute(
-                "SELECT * FROM vendors WHERE vendor_id = ?",
-                (vendor_id,),
-            ).fetchone()
-        return self._row_to_vendor(row) if row else None
+            rows = conn.execute(query, params).fetchall()
+        if len(rows) > 1:
+            raise ValueError(f"Vendor '{vendor_id}' bids on several tenders; specify tender_id.")
+        return self._row_to_vendor(rows[0]) if rows else None
 
     def list_vendors(self, tender_id: str) -> list[Vendor]:
         """List all vendors for a tender."""
@@ -325,7 +414,7 @@ class KnowledgeStore:
 
     # --- Requirements ---
 
-    def add_requirement(self, req: Requirement) -> Requirement:
+    def add_requirement(self, req: Requirement, *, update: bool = False) -> Requirement:
         """Insert a tender technical or statutory requirement."""
         with self._connect() as conn:
             conn.execute(
@@ -335,7 +424,8 @@ class KnowledgeStore:
                     category_tier, is_hard_gate, numeric_target, numeric_unit,
                     min_val, max_val
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
+                """
+                + (_update_clause("tender_id, requirement_id", "code", "title", "description", "category_tier", "is_hard_gate", "numeric_target", "numeric_unit", "min_val", "max_val") if update else ""),
                 (
                     req.requirement_id,
                     req.tender_id,
@@ -378,7 +468,7 @@ class KnowledgeStore:
 
     # --- Scope Items ---
 
-    def add_scope_item(self, item: ScopeItem) -> ScopeItem:
+    def add_scope_item(self, item: ScopeItem, *, update: bool = False) -> ScopeItem:
         """Insert a commercial scope register line item."""
         with self._connect() as conn:
             conn.execute(
@@ -387,7 +477,8 @@ class KnowledgeStore:
                     scope_item_id, tender_id, code, description,
                     unit, estimated_qty, default_rate
                 ) VALUES (?, ?, ?, ?, ?, ?, ?)
-                """,
+                """
+                + (_update_clause("tender_id, scope_item_id", "code", "description", "unit", "estimated_qty", "default_rate") if update else ""),
                 (
                     item.scope_item_id,
                     item.tender_id,
@@ -463,6 +554,7 @@ class KnowledgeStore:
         self,
         doc_version_id: str | None = None,
         vendor_id: str | None = None,
+        tender_id: str | None = None,
     ) -> list[Evidence]:
         """List evidence records, optionally filtered by document version or vendor."""
         query = "SELECT * FROM evidence WHERE 1=1"
@@ -473,6 +565,9 @@ class KnowledgeStore:
         if vendor_id is not None:
             query += " AND vendor_id = ?"
             params.append(vendor_id)
+        if tender_id is not None:
+            query += " AND doc_version_id IN (SELECT doc_version_id FROM documents WHERE tender_id = ?)"
+            params.append(tender_id)
         query += " ORDER BY page_number ASC, char_start ASC"
         with self._connect() as conn:
             rows = conn.execute(query, params).fetchall()

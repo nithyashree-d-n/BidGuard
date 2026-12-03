@@ -11,7 +11,7 @@ CREATE TABLE IF NOT EXISTS tenders (
 );
 
 CREATE TABLE IF NOT EXISTS vendors (
-    vendor_id TEXT PRIMARY KEY,
+    vendor_id TEXT NOT NULL,
     tender_id TEXT NOT NULL,
     name TEXT NOT NULL,
     gstin TEXT,
@@ -19,6 +19,7 @@ CREATE TABLE IF NOT EXISTS vendors (
     base_bid_amount REAL NOT NULL DEFAULT 0.0,
     currency TEXT NOT NULL DEFAULT 'INR',
     status TEXT NOT NULL DEFAULT 'ACTIVE',
+    PRIMARY KEY (tender_id, vendor_id),
     FOREIGN KEY (tender_id) REFERENCES tenders(tender_id) ON DELETE CASCADE
 );
 
@@ -36,7 +37,7 @@ CREATE TABLE IF NOT EXISTS documents (
     is_superseded INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL,
     FOREIGN KEY (tender_id) REFERENCES tenders(tender_id) ON DELETE CASCADE,
-    FOREIGN KEY (vendor_id) REFERENCES vendors(vendor_id) ON DELETE CASCADE
+    FOREIGN KEY (tender_id, vendor_id) REFERENCES vendors(tender_id, vendor_id) ON DELETE CASCADE
 );
 
 CREATE TABLE IF NOT EXISTS doc_pages (
@@ -52,7 +53,7 @@ CREATE TABLE IF NOT EXISTS doc_pages (
 );
 
 CREATE TABLE IF NOT EXISTS requirements (
-    requirement_id TEXT PRIMARY KEY,
+    requirement_id TEXT NOT NULL,
     tender_id TEXT NOT NULL,
     code TEXT NOT NULL,
     title TEXT NOT NULL,
@@ -63,17 +64,19 @@ CREATE TABLE IF NOT EXISTS requirements (
     numeric_unit TEXT,
     min_val REAL,
     max_val REAL,
+    PRIMARY KEY (tender_id, requirement_id),
     FOREIGN KEY (tender_id) REFERENCES tenders(tender_id) ON DELETE CASCADE
 );
 
 CREATE TABLE IF NOT EXISTS scope_items (
-    scope_item_id TEXT PRIMARY KEY,
+    scope_item_id TEXT NOT NULL,
     tender_id TEXT NOT NULL,
     code TEXT NOT NULL,
     description TEXT NOT NULL,
     unit TEXT NOT NULL DEFAULT 'LS',
     estimated_qty REAL NOT NULL DEFAULT 1.0,
     default_rate REAL NOT NULL DEFAULT 0.0,
+    PRIMARY KEY (tender_id, scope_item_id),
     FOREIGN KEY (tender_id) REFERENCES tenders(tender_id) ON DELETE CASCADE
 );
 
@@ -90,8 +93,7 @@ CREATE TABLE IF NOT EXISTS evidence (
     nli_label TEXT NOT NULL DEFAULT 'NOT_ESTABLISHED',
     confidence REAL NOT NULL DEFAULT 0.0,
     deduplicated_from TEXT,
-    FOREIGN KEY (doc_version_id) REFERENCES documents(doc_version_id) ON DELETE CASCADE,
-    FOREIGN KEY (vendor_id) REFERENCES vendors(vendor_id) ON DELETE CASCADE
+    FOREIGN KEY (doc_version_id) REFERENCES documents(doc_version_id) ON DELETE CASCADE
 );
 
 CREATE TABLE IF NOT EXISTS vendor_responses (
@@ -107,9 +109,9 @@ CREATE TABLE IF NOT EXISTS vendor_responses (
     escalated INTEGER NOT NULL DEFAULT 0,
     notes TEXT,
     FOREIGN KEY (tender_id) REFERENCES tenders(tender_id) ON DELETE CASCADE,
-    FOREIGN KEY (vendor_id) REFERENCES vendors(vendor_id) ON DELETE CASCADE,
-    FOREIGN KEY (scope_item_id) REFERENCES scope_items(scope_item_id) ON DELETE SET NULL,
-    FOREIGN KEY (requirement_id) REFERENCES requirements(requirement_id) ON DELETE SET NULL,
+    FOREIGN KEY (tender_id, vendor_id) REFERENCES vendors(tender_id, vendor_id) ON DELETE CASCADE,
+    FOREIGN KEY (tender_id, scope_item_id) REFERENCES scope_items(tender_id, scope_item_id),
+    FOREIGN KEY (tender_id, requirement_id) REFERENCES requirements(tender_id, requirement_id),
     FOREIGN KEY (evidence_id) REFERENCES evidence(evidence_id) ON DELETE SET NULL
 );
 
@@ -125,8 +127,8 @@ CREATE TABLE IF NOT EXISTS cost_adjustments (
     currency TEXT NOT NULL DEFAULT 'INR',
     assumption_text TEXT NOT NULL DEFAULT '',
     FOREIGN KEY (tender_id) REFERENCES tenders(tender_id) ON DELETE CASCADE,
-    FOREIGN KEY (vendor_id) REFERENCES vendors(vendor_id) ON DELETE CASCADE,
-    FOREIGN KEY (scope_item_id) REFERENCES scope_items(scope_item_id) ON DELETE SET NULL
+    FOREIGN KEY (tender_id, vendor_id) REFERENCES vendors(tender_id, vendor_id) ON DELETE CASCADE,
+    FOREIGN KEY (tender_id, scope_item_id) REFERENCES scope_items(tender_id, scope_item_id)
 );
 
 CREATE TABLE IF NOT EXISTS gate_decisions (
@@ -141,8 +143,8 @@ CREATE TABLE IF NOT EXISTS gate_decisions (
     override_reason TEXT,
     decided_at TEXT NOT NULL,
     FOREIGN KEY (tender_id) REFERENCES tenders(tender_id) ON DELETE CASCADE,
-    FOREIGN KEY (vendor_id) REFERENCES vendors(vendor_id) ON DELETE CASCADE,
-    FOREIGN KEY (requirement_id) REFERENCES requirements(requirement_id) ON DELETE SET NULL,
+    FOREIGN KEY (tender_id, vendor_id) REFERENCES vendors(tender_id, vendor_id) ON DELETE CASCADE,
+    FOREIGN KEY (tender_id, requirement_id) REFERENCES requirements(tender_id, requirement_id),
     FOREIGN KEY (evidence_id) REFERENCES evidence(evidence_id) ON DELETE SET NULL
 );
 

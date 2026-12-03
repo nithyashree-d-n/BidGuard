@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 
 from bidguard.core.hashing import normalized_text_hash
 from bidguard.intake.parser import ParsedDocument
-from bidguard.intake.table_binder import BoundTable, BoundTableCell
+from bidguard.intake.table_binder import BoundTable, BoundTableCell, row_citation
 from bidguard.knowledge.models import (
     AdjustmentKind,
     CostAdjustment,
@@ -29,11 +29,19 @@ from bidguard.knowledge.store import KnowledgeStore
 from bidguard.verification.nli import NLIClassifier
 from bidguard.verification.prompt_guard import detect_prompt_injection
 from bidguard.verification.retriever import HybridRetriever, RetrievedPassage
+from bidguard.verification.scoping import ScopedRetriever, contains_code
 from bidguard.verification.verifier import EvidenceVerifier
 
 _NUMERIC_AMOUNT_RE = re.compile(
     r"(?:INR|USD|EUR|GBP|Rs\.?|₹|\$)?\s*([-+]?\d[\d,]*(?:\.\d+)?)",
     re.IGNORECASE,
+)
+_SCALE_WORDS = (
+    (re.compile(r"^\s*(?:crores?|cr)\b", re.IGNORECASE), 1e7),
+    (re.compile(r"^\s*(?:lakhs?|lacs?)\b", re.IGNORECASE), 1e5),
+    (re.compile(r"^\s*(?:billions?|bn)\b", re.IGNORECASE), 1e9),
+    (re.compile(r"^\s*(?:millions?|mn|mio)\b", re.IGNORECASE), 1e6),
+    (re.compile(r"^\s*thousands?\b", re.IGNORECASE), 1e3),
 )
 _CURRENCY_RE = re.compile(r"\b(INR|USD|EUR|GBP|Rs\.?)\b|(₹|\$)", re.IGNORECASE)
 _DELIVERY_TERM_RE = re.compile(
@@ -124,11 +132,20 @@ def _normalize_currency_code(raw: str | None) -> str | None:
     return cleaned
 
 
+def _scale_after(text: str) -> float | None:
+    for pattern, scale in _SCALE_WORDS:
+        if pattern.match(text):
+            return scale
+    return None
+
+
 def _parse_amount_and_currency(
     text: str,
     unit_hint: str | None = None,
     default_currency: str | None = None,
+    header: str = "",
 ) -> tuple[float | None, str | None]:
+    """Parse a price, applying a scale (crore, lakh, million...) from the cell or its header."""
     cleaned = text.strip()
     if not cleaned or _UNPRICED_CELL_RE.search(cleaned):
         return None, None
@@ -140,7 +157,15 @@ def _parse_amount_and_currency(
     except ValueError:
         return None, None
 
-    curr_match = _CURRENCY_RE.search(cleaned)
+    scale = _scale_after(cleaned[match.end() :])
+    if scale is None:
+        scale = next(
+            (s for m in re.finditer(r"[A-Za-z]+", header) if (s := _scale_after(m.group(0)))),
+            1.0,
+        )
+    amount = round(amount * scale, 2)
+
+    curr_match = _CURRENCY_RE.search(cleaned) or _CURRENCY_RE.search(header)
     currency = _normalize_currency_code(
         (curr_match.group(1) or curr_match.group(2)) if curr_match else unit_hint
     )
@@ -159,43 +184,6 @@ def _build_source_location(ev: Evidence) -> dict[str, Any]:
     }
 
 
-def _contains_code(text: str, code: str) -> bool:
-    if not code:
-        return False
-    pattern = rf"(?<![A-Za-z0-9]){re.escape(code)}(?![A-Za-z0-9])"
-    return bool(re.search(pattern, text, re.IGNORECASE))
-
-
-class _ScopedRetrieverProxy:
-    """Filters retrieved passages so another ScopeItem's explicit code does not bleed across items."""
-
-    def __init__(
-        self,
-        inner: HybridRetriever,
-        target_code: str,
-        all_codes: Sequence[str],
-    ) -> None:
-        self._inner = inner
-        self.vendor_id = inner.vendor_id
-        self._target_code = target_code.strip()
-        self._other_codes = [
-            c.strip() for c in all_codes if c.strip() and c.strip().lower() != self._target_code.lower()
-        ]
-
-    def retrieve(self, query: str, top_k: int = 5) -> list[RetrievedPassage]:
-        passages = self._inner.retrieve(query, top_k=max(top_k * 2, 10))
-        filtered: list[RetrievedPassage] = []
-        for p in passages:
-            has_target = _contains_code(p.text, self._target_code)
-            if has_target:
-                filtered.append(p)
-                continue
-            has_other = any(_contains_code(p.text, oc) for oc in self._other_codes)
-            if not has_other:
-                filtered.append(p)
-        return filtered[:top_k]
-
-
 def _scope_item_to_requirement(item: ScopeItem) -> Requirement:
     return Requirement(
         requirement_id=item.scope_item_id,
@@ -208,73 +196,104 @@ def _scope_item_to_requirement(item: ScopeItem) -> Requirement:
     )
 
 
+def _cite_row(
+    documents: Sequence[ParsedDocument], doc_id: str, page_number: int, row_text: str
+) -> tuple[int, int, str]:
+    """Locate a bound table row in its source page: (char_start, char_end, quote)."""
+    for doc in documents:
+        if doc.document.doc_version_id != doc_id:
+            continue
+        page_text = next((p.text_content for p in doc.pages if p.page_number == page_number), "")
+        for table in doc.tables:
+            rows: dict[int, list[BoundTableCell]] = {}
+            for cell in table.cells:
+                if table.page_number == page_number:
+                    rows.setdefault(cell.row_index, []).append(cell)
+            for row in rows.values():
+                cells = sorted(row, key=lambda c: c.col_index)
+                text = " | ".join(f"{c.column_header}: {c.cell_value}" for c in cells if c.cell_value)
+                if text == row_text:
+                    return row_citation(page_text, [c.cell_value for c in cells], row_text)
+    return 0, 0, row_text
+
+
 def _find_table_row_match(
     item: ScopeItem,
     documents: Sequence[ParsedDocument],
     vendor_currency: str,
+    all_codes: Sequence[str] = (),
 ) -> tuple[str, str, int, float | None, str | None, bool] | None:
     """Search non-superseded BoundTables for a row matching a ScopeItem.
 
     Returns (doc_version_id, row_text, page_number, quoted_amount, quoted_currency, is_unpriced)
     or None if no matching row is found.
     """
-    code_lower = item.code.strip().lower()
+    other_codes = [c for c in all_codes if c.strip().lower() != item.code.strip().lower()]
     desc_tokens = {
         tok
         for tok in re.findall(r"[a-z0-9]+", item.description.lower())
         if len(tok) >= 3
     }
 
-    for parsed_doc in documents:
-        if parsed_doc.document.is_superseded:
-            continue
-        doc_id = parsed_doc.document.doc_version_id
-        for table in parsed_doc.tables:
-            rows_by_idx: dict[int, list[BoundTableCell]] = {}
-            for cell in table.cells:
-                rows_by_idx.setdefault(cell.row_index, []).append(cell)
+    # Pass 1: exact item code anywhere. Pass 2: similar wording, never another item's row.
+    for by_code in (True, False):
+        for parsed_doc in documents:
+            if parsed_doc.document.is_superseded:
+                continue
+            doc_id = parsed_doc.document.doc_version_id
+            for table in parsed_doc.tables:
+                rows_by_idx: dict[int, list[BoundTableCell]] = {}
+                for cell in table.cells:
+                    rows_by_idx.setdefault(cell.row_index, []).append(cell)
 
-            for row_idx in sorted(rows_by_idx):
-                cells = sorted(rows_by_idx[row_idx], key=lambda c: c.col_index)
-                row_text = " | ".join(
-                    f"{c.column_header}: {c.cell_value}" for c in cells if c.cell_value
-                )
-                row_lower = row_text.lower()
-                row_tokens = set(re.findall(r"[a-z0-9]+", row_lower))
+                for row_idx in sorted(rows_by_idx):
+                    cells = sorted(rows_by_idx[row_idx], key=lambda c: c.col_index)
+                    row_text = " | ".join(
+                        f"{c.column_header}: {c.cell_value}" for c in cells if c.cell_value
+                    )
+                    row_lower = row_text.lower()
+                    row_tokens = set(re.findall(r"[a-z0-9]+", row_lower))
 
-                code_hit = bool(code_lower and code_lower in row_lower)
-                desc_hits = len(desc_tokens & row_tokens)
-                if not code_hit and desc_hits < min(2, max(1, len(desc_tokens))):
-                    continue
+                    desc_hits = len(desc_tokens & row_tokens)
+                    if by_code:
+                        if not contains_code(row_text, item.code):
+                            continue
+                    elif desc_hits < min(2, max(1, len(desc_tokens))) or any(
+                        contains_code(row_text, c) for c in other_codes
+                    ):
+                        continue
 
-                quoted_amount: float | None = None
-                quoted_currency: str | None = None
-                is_unpriced = False
+                    quoted_amount: float | None = None
+                    quoted_currency: str | None = None
+                    is_unpriced = False
 
-                for cell in cells:
-                    col_l = cell.column_header
-                    val = cell.cell_value.strip()
-                    if _PRICE_COL_RE.search(col_l):
-                        if _UNPRICED_CELL_RE.search(val):
+                    for cell in cells:
+                        col_l = cell.column_header
+                        val = cell.cell_value.strip()
+                        if _PRICE_COL_RE.search(col_l):
+                            if _UNPRICED_CELL_RE.search(val):
+                                is_unpriced = True
+                            else:
+                                amt, curr = _parse_amount_and_currency(
+                                    val,
+                                    unit_hint=cell.unit,
+                                    default_currency=vendor_currency,
+                                    header=col_l,
+                                )
+                                if amt is not None:
+                                    quoted_amount = amt
+                                    quoted_currency = curr
+                        elif _STATUS_COL_RE.search(col_l) and _UNPRICED_CELL_RE.search(val):
                             is_unpriced = True
-                        else:
-                            amt, curr = _parse_amount_and_currency(
-                                val, unit_hint=cell.unit, default_currency=vendor_currency
-                            )
-                            if amt is not None:
-                                quoted_amount = amt
-                                quoted_currency = curr
-                    elif _STATUS_COL_RE.search(col_l) and _UNPRICED_CELL_RE.search(val):
-                        is_unpriced = True
 
-                return (
-                    doc_id,
-                    row_text,
-                    table.page_number,
-                    quoted_amount,
-                    quoted_currency,
-                    is_unpriced,
-                )
+                    return (
+                        doc_id,
+                        row_text,
+                        table.page_number,
+                        quoted_amount,
+                        quoted_currency,
+                        is_unpriced,
+                    )
     return None
 
 
@@ -424,6 +443,7 @@ class BidLeveler:
         scope_items: Sequence[ScopeItem],
         documents_by_vendor: Mapping[str, Sequence[ParsedDocument]],
         *,
+        other_codes: Sequence[str] = (),
         store: KnowledgeStore | None = None,
         top_k: int = 5,
     ) -> BidLevelingReport:
@@ -434,6 +454,7 @@ class BidLeveler:
                 vendor=vendor,
                 scope_items=scope_items,
                 documents=documents_by_vendor.get(vendor.vendor_id, ()),
+                other_codes=other_codes,
                 store=store,
                 top_k=top_k,
             )
@@ -453,6 +474,7 @@ class BidLeveler:
         scope_items: Sequence[ScopeItem],
         documents: Sequence[ParsedDocument],
         *,
+        other_codes: Sequence[str] = (),
         store: KnowledgeStore | None = None,
         top_k: int = 5,
     ) -> LeveledBidResult:
@@ -486,7 +508,7 @@ class BidLeveler:
         all_evidence: list[Evidence] = []
         vendor_responses: list[VendorResponse] = []
 
-        all_codes = [item.code for item in scope_items if item.code]
+        all_codes = [item.code for item in scope_items if item.code] + list(other_codes)
         for item in scope_items:
             mapping, item_evidences, resp, item_adjs, item_flags, item_unreliable = (
                 self._evaluate_scope_item(
@@ -628,7 +650,7 @@ class BidLeveler:
         bool,
     ]:
         req = _scope_item_to_requirement(item)
-        scoped_retriever = _ScopedRetrieverProxy(retriever, item.code, all_codes)
+        scoped_retriever = ScopedRetriever(retriever, item.code, all_codes)
         # Pass store=None to avoid FK error on synthetic requirement_id; BidLeveler persists directly.
         ver_result = self.verifier.verify_requirement(
             req,
@@ -670,7 +692,9 @@ class BidLeveler:
             alternate_spec = assessment.alternate_spec
 
         # Check BOQ tables for priced line-item / unpriced / table-row evidence
-        table_match = _find_table_row_match(item, documents, vendor.currency.upper())
+        table_match = _find_table_row_match(
+            item, documents, vendor.currency.upper(), all_codes
+        )
         if table_match is not None:
             doc_id, row_text, page_no, q_amt, q_curr, is_unpriced = table_match
             quoted_amount = q_amt
@@ -691,16 +715,17 @@ class BidLeveler:
                     hybrid_score=1.0,
                 )
                 table_assess = self.classifier.classify(req, table_passage)
+                row_start, row_end, row_quote = _cite_row(documents, doc_id, page_no, row_text)
                 table_ev = Evidence(
                     evidence_id=f"ev_{uuid.uuid4().hex[:12]}",
                     doc_version_id=doc_id,
                     vendor_id=vendor.vendor_id,
                     page_number=page_no,
-                    char_start=0,
-                    char_end=len(row_text),
+                    char_start=row_start,
+                    char_end=row_end,
                     bbox=None,
-                    quote_text=row_text,
-                    normalized_text_hash=normalized_text_hash(row_text),
+                    quote_text=row_quote,
+                    normalized_text_hash=normalized_text_hash(row_quote),
                     nli_label=table_assess.label,
                     confidence=table_assess.confidence,
                 )

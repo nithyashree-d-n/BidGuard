@@ -534,7 +534,7 @@ def generate_manifest(output_path: Path) -> None:
             "target_delivery_date": "2026-08-15",
             "tax_config": {"tax_rate_pct": 18.0},
             "rate_card": {
-                "freight_per_km_ton": 12.0,
+                "freight_rate_per_km_ton": 12.0,
                 "commissioning_day_rate_inr": 25000.0,
             },
         },

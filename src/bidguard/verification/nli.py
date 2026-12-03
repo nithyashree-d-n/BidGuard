@@ -15,6 +15,7 @@ from bidguard.verification.prompt_guard import (
     wrap_untrusted_passage,
 )
 from bidguard.verification.retriever import RetrievedPassage
+from bidguard.verification.scoping import contains_code
 
 _STOPWORDS = frozenset(
     {
@@ -64,7 +65,9 @@ _QUALITY_BLOCK_FLAGS = frozenset({"GARBLED_OCR_TEXT", "SCANNED_IMAGE_ONLY"})
 
 # Ordered pattern groups (checked carefully to avoid shadowing)
 _RESPONSIBILITY_TRANSFER_RE = re.compile(
-    r"\b(?:by\s+(?:the\s+)?(?:owner|buyer|client|others|purchaser|employer)"
+    r"\b(?:(?<!witnessed )(?<!inspected )(?<!approved )(?<!reviewed )(?<!accepted )"
+    r"(?<!specified )(?<!required )(?<!requested )(?<!issued )(?<!verified )(?<!audited )"
+    r"by\s+(?:the\s+)?(?:owner|buyer|client|others|purchaser|employer)"
     r"|(?:owner|buyer|client|purchaser)(?:'s)?\s+(?:responsibility|scope|supply)"
     r"|(?:owner|buyer|client|purchaser)\s+to\s+(?:supply|provide|furnish|arrange)"
     r"|(?:supplied|provided|furnished|arranged)\s+by\s+(?:the\s+)?(?:owner|buyer|client|others))\b",
@@ -81,9 +84,40 @@ _NEGATION_RE = re.compile(
     r"|will\s+not\s+be\s+included|excluded|does\s+not\s+include|do\s+not\s+include"
     r"|shall\s+not\s+include|does\s+not\s+comply|do\s+not\s+comply|non[- ]compliant"
     r"|not\s+compliant|no\s+provision\s+for|without|not\s+in\s+scope"
-    r"|out\s+of\s+scope|omitted|not\s+provided|not\s+covered|not\s+offered)\b",
+    r"|out\s+of\s+scope|omitted|not\s+provided|not\s+covered|not\s+offered"
+    r"|cannot|can\s+not|unable\s+to|refuses?\s+to|declines?\s+to|lacks?|takes?\s+exception"
+    r"|(?:fails?|failed)\s+(?:to|the|in)"
+    r"|(?:do|does|did|ca|wo|is|are|was|were|has|have)n['’]t"
+    r"|not(?!\s+(?:only|limited|less|more|later|lower|below|above|exceed\w*|priced)\b)"
+    r"|no\s+(?!(?:extra|additional|charge|cost|objection|limit\w*|less|more|later)\b)"
+    r"(?:[\w.\-]+\s+){0,5}?(?:has|have|is|are|will|can|available|offered|provided|included"
+    r"|tests?|certificates?|compliance))\b",
     re.IGNORECASE,
 )
+
+# Wording that looks negative but confirms compliance, and price-tax notes that say
+# nothing about scope. Removed before any negation/exclusion check.
+_NO_DEVIATION_RE = re.compile(
+    r"\b(?:without|with\s+no|no|nil|zero)\s+(?:any\s+)?(?:technical\s+|commercial\s+)?"
+    r"(?:deviations?|exceptions?|reservations?|qualifications?|limitations?)\b(?!\s+of\b)",
+    re.IGNORECASE,
+)
+_TAX_NOTE_RE = re.compile(
+    r"\b(?:excluding|exclusive\s+of|excl\.?|without)\s+(?:all\s+)?(?:applicable\s+)?(?:GST|VAT|tax(?:es)?)\b"
+    r"|\b(?:GST|VAT|tax(?:es)?)\b[^.;|\n]{0,15}?\b(?:extra|excluded|not\s+included)\b",
+    re.IGNORECASE,
+)
+_TAX_TERM_RE = re.compile(r"\b(?:GST|VAT|tax(?:es)?)\b", re.IGNORECASE)
+_RESTATEMENT_RE = re.compile(
+    r"\b(?:tender|specification|rfq|buyer|purchaser|owner|client)\b[^.;\n]{0,40}?"
+    r"\b(?:asks?|requires?|required|calls?\s+for|requests?|stipulates?|mandates?|specifies)\b",
+    re.IGNORECASE,
+)
+_SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?])\s+(?=[A-Z])")
+_BACK_REFERENCE_RE = re.compile(
+    r"^(?:this|these|that|those|it|they|same|such|however|but)\b", re.IGNORECASE
+)
+_GENERIC_KEYWORDS = frozenset({"req", "sc", "unit", "qty", "lot", "nos", "scope", "item"})
 
 _CONDITIONAL_RE = re.compile(
     r"\b(?:subject\s+to|provided\s+that|conditional\s+upon|only\s+if|contingent\s+on|contingent\s+upon|on\s+condition\s+that)\b([^.;\n]*)",
@@ -113,7 +147,28 @@ _AFFIRMATIVE_RE = re.compile(
 
 def _tokenize_keywords(text: str) -> set[str]:
     tokens = _TOKEN_RE.findall(text.lower())
-    return {t for t in tokens if len(t) >= 2 and t not in _STOPWORDS}
+    return {
+        t
+        for t in tokens
+        if len(t) >= 2
+        and t not in _STOPWORDS
+        and t not in _GENERIC_KEYWORDS
+        and not (t.isdigit() and len(t) < 3)
+    }
+
+
+def _relevant_sentences(text: str, keywords: set[str]) -> str:
+    """Keep sentences sharing a keyword, plus sentences that refer back to one ("This is...")."""
+    kept: list[str] = []
+    previous_kept = False
+    for sentence in _SENTENCE_SPLIT_RE.split(text):
+        relevant = bool(_tokenize_keywords(sentence) & keywords)
+        if not relevant and previous_kept and _BACK_REFERENCE_RE.match(sentence.strip()):
+            relevant = True
+        if relevant:
+            kept.append(sentence)
+        previous_kept = relevant
+    return " ".join(kept)
 
 
 class NLIAssessment(BaseModel):
@@ -204,12 +259,31 @@ class NLIClassifier:
         req_keywords = _tokenize_keywords(
             f"{requirement.code} {requirement.title} {requirement.description}"
         )
+        coded = contains_code(text, requirement.code)
+        full_text = text
+        if not coded:
+            # Unlabelled text: only sentences about this item may decide it.
+            text = _relevant_sentences(text, req_keywords)
+        text = _NO_DEVIATION_RE.sub(" ", text)
+        if not _TAX_TERM_RE.search(f"{requirement.title} {requirement.description}"):
+            text = _TAX_NOTE_RE.sub(" ", text)
         passage_tokens = _tokenize_keywords(text)
         overlap = req_keywords & passage_tokens
         overlap_ratio = (len(overlap) / len(req_keywords)) if req_keywords else 0.0
 
         # Low relevance / silence check
-        if not overlap and passage.hybrid_score < 0.05:
+        if not overlap and not coded:
+            # A strongly retrieved alternate offer may use different words: flag it for
+            # review (it can never pass or fail a requirement by itself).
+            alt_match = _ALTERNATE_RE.search(full_text)
+            if alt_match and passage.hybrid_score >= 0.5:
+                return NLIAssessment(
+                    label=NLILabel.NOT_ESTABLISHED,
+                    confidence=0.70,
+                    detected_scope_state=ScopeState.ALTERNATE,
+                    alternate_spec=alt_match.group(0).strip(),
+                    rationale="Possible alternate/equivalent offer; review required.",
+                )
             return NLIAssessment(
                 label=NLILabel.NOT_ESTABLISHED,
                 confidence=0.20,
@@ -297,6 +371,13 @@ class NLIClassifier:
 
         # Check affirmative support
         has_affirmative = bool(_AFFIRMATIVE_RE.search(text))
+        if _RESTATEMENT_RE.search(text) and not has_affirmative:
+            return NLIAssessment(
+                label=NLILabel.NOT_ESTABLISHED,
+                confidence=0.30,
+                detected_scope_state=ScopeState.NOT_ADDRESSED,
+                rationale="Passage only restates the requirement without committing to it.",
+            )
         if len(overlap) >= 2 or (len(overlap) >= 1 and (has_affirmative or overlap_ratio >= 0.35)):
             conf = round(min(0.95, 0.72 + 0.23 * overlap_ratio), 4)
             return NLIAssessment(

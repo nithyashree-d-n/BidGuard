@@ -207,3 +207,26 @@ def extract_text_tables(text: str, page_number: int) -> list[BoundTable]:
         idx += 1
 
     return tables
+
+
+def locate_row(page_text: str, values: list[str]) -> tuple[int, int]:
+    """Find a table row's exact (start, end) span in the page text.
+
+    Falls back to the line holding the row's first cell, then to an empty span.
+    """
+    words = [w for v in values for w in v.split()]
+    if not words:
+        return 0, 0
+    match = re.search(r"[\s|]*".join(re.escape(w) for w in words), page_text)
+    if match is None:
+        first = next(v for v in values if v.strip()).split()
+        match = re.search(r"\s+".join(re.escape(w) for w in first) + r"[^\n]*", page_text)
+    return match.span() if match else (0, 0)
+
+
+def row_citation(
+    page_text: str, values: list[str], fallback: str
+) -> tuple[int, int, str]:
+    """Return (char_start, char_end, quote) pointing at a table row in its page."""
+    start, end = locate_row(page_text, values)
+    return (start, end, page_text[start:end]) if end > start else (0, 0, fallback)

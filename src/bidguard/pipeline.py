@@ -142,31 +142,27 @@ def _persist_tender_entities_idempotent(
     vendors: Sequence[Vendor] = (),
     requirements: Sequence[Requirement] = (),
     scope_items: Sequence[ScopeItem] = (),
+    update_existing: bool = True,
 ) -> None:
-    """Persist tender, vendors, requirements, and scope items idempotently."""
+    """Persist tender entities. Existing rows are updated only when update_existing is True."""
     store.init_schema()
-    if store.get_tender(tender.tender_id) is None:
-        store.create_tender(tender)
+    if update_existing or store.get_tender(tender.tender_id) is None:
+        store.create_tender(tender, update=update_existing)
 
+    existing_vendors = {v.vendor_id for v in store.list_vendors(tender.tender_id)}
     for vendor in vendors:
-        if store.get_vendor(vendor.vendor_id) is None:
-            store.add_vendor(vendor)
+        if update_existing or vendor.vendor_id not in existing_vendors:
+            store.add_vendor(vendor, update=update_existing)
 
-    existing_req_ids = {
-        r.requirement_id for r in store.list_requirements(tender.tender_id)
-    }
+    existing_reqs = {r.requirement_id for r in store.list_requirements(tender.tender_id)}
     for req in requirements:
-        if req.requirement_id not in existing_req_ids:
-            store.add_requirement(req)
-            existing_req_ids.add(req.requirement_id)
+        if update_existing or req.requirement_id not in existing_reqs:
+            store.add_requirement(req, update=update_existing)
 
-    existing_scope_ids = {
-        item.scope_item_id for item in store.list_scope_items(tender.tender_id)
-    }
+    existing_items = {i.scope_item_id for i in store.list_scope_items(tender.tender_id)}
     for item in scope_items:
-        if item.scope_item_id not in existing_scope_ids:
-            store.add_scope_item(item)
-            existing_scope_ids.add(item.scope_item_id)
+        if update_existing or item.scope_item_id not in existing_items:
+            store.add_scope_item(item, update=update_existing)
 
 
 def _persist_parsed_documents_idempotent(
@@ -444,6 +440,7 @@ class BidGuardPipeline:
             vendors=vendors,
             scope_items=scope_items,
             documents_by_vendor=isolated_docs,
+            other_codes=[r.code for r in requirements if r.code],
             store=active_store,
             top_k=top_k,
         )
@@ -452,6 +449,7 @@ class BidGuardPipeline:
             vendors=vendors,
             requirements=requirements,
             documents_by_vendor=isolated_docs,
+            other_codes=[s.code for s in scope_items if s.code],
             store=active_store,
             top_k=top_k,
         )
@@ -519,7 +517,9 @@ class BidGuardPipeline:
         if active_store is not None:
             for vendor in vendors:
                 evidence_items.extend(
-                    active_store.list_evidence(vendor_id=vendor.vendor_id)
+                    active_store.list_evidence(
+                        vendor_id=vendor.vendor_id, tender_id=tender.tender_id
+                    )
                 )
         citations = _build_citations(evidence_items, all_parsed_docs, store=active_store)
 

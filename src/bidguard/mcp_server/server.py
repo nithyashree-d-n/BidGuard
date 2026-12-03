@@ -23,10 +23,16 @@ from bidguard.agents.lead_time_oracle import (
 from bidguard.agents.spec_guard import SpecGuard, SpecGuardResult, VendorSpecMatrix
 from bidguard.agents.vendor_score import VendorScoreAgent, VendorScoreProfile, VendorScoreReport
 from bidguard.core.config import BidGuardSettings
-from bidguard.intake.parser import DocumentIntakeParser, ParsedChunk, ParsedDocument
+from bidguard.decision.models import HumanOverrideRecord
+from bidguard.intake.parser import (
+    DocumentIntakeParser,
+    ParsedChunk,
+    ParsedDocument,
+    _split_text_chunks,
+)
 from bidguard.intake.quality_gate import assess_page_quality
 from bidguard.intake.revision import RevisionInfo
-from bidguard.intake.table_binder import BoundTable, extract_text_tables
+from bidguard.intake.table_binder import BoundTable, extract_text_tables, locate_row
 from bidguard.knowledge.models import (
     DocumentRecord,
     Requirement,
@@ -107,7 +113,9 @@ def _dedupe_citations(citations: Sequence[dict[str, Any]]) -> list[dict[str, Any
 def _open_store(db_path: str | Path | None) -> KnowledgeStore | None:
     if not db_path:
         return None
-    return KnowledgeStore(Path(db_path))
+    store = KnowledgeStore(Path(db_path))
+    store.init_schema()
+    return store
 
 
 def _coerce_tender(
@@ -164,7 +172,7 @@ def _coerce_vendor(
         data.setdefault("tender_id", tender_id)
         return Vendor.model_validate(data)
     if isinstance(vendor, str) and store is not None:
-        loaded = store.get_vendor(vendor)
+        loaded = store.get_vendor(vendor, tender_id)
         if loaded is not None:
             return loaded
         raise ValueError(f"Vendor '{vendor}' not found in KnowledgeStore.")
@@ -226,29 +234,30 @@ def _reconstruct_parsed_document_from_store(
     for page in pages:
         page_tables = extract_text_tables(page.text_content, page_number=page.page_number)
         tables.extend(page_tables)
-        if page.text_content:
+        for c_idx, (c_start, c_end, c_text) in enumerate(_split_text_chunks(page.text_content)):
             chunks.append(
                 ParsedChunk(
-                    chunk_id=f"{doc_record.doc_version_id}-p{page.page_number}-c0",
+                    chunk_id=f"{doc_record.doc_version_id}-p{page.page_number}-c{c_idx}",
                     doc_version_id=doc_record.doc_version_id,
                     page_number=page.page_number,
-                    char_start=0,
-                    char_end=len(page.text_content),
-                    text=page.text_content,
+                    char_start=c_start,
+                    char_end=c_end,
+                    text=c_text,
                     chunk_type="text",
                     is_superseded=doc_record.is_superseded,
                 )
             )
         for t_idx, table in enumerate(page_tables):
-            table_text = "\n".join(" | ".join(row) for row in [table.headers, *table.rows] if row)
+            t_start, t_end = locate_row(page.text_content, table.headers)
+            table_text = page.text_content[t_start:t_end]
             if table_text:
                 chunks.append(
                     ParsedChunk(
                         chunk_id=f"{doc_record.doc_version_id}-p{page.page_number}-t{t_idx}",
                         doc_version_id=doc_record.doc_version_id,
                         page_number=page.page_number,
-                        char_start=0,
-                        char_end=len(table_text),
+                        char_start=t_start,
+                        char_end=t_end,
                         text=table_text,
                         chunk_type="table",
                         is_superseded=doc_record.is_superseded,
@@ -271,29 +280,49 @@ def _reconstruct_parsed_document_from_store(
     )
 
 
-def _parse_file_entry(
-    entry: str | Path | Mapping[str, Any],
+def _parse_file_entries(
+    entries: Sequence[str | Path | Mapping[str, Any]],
     *,
     parser: DocumentIntakeParser,
     tender_id: str,
     default_role: str = "vendor_bid",
     default_vendor_id: str | None = None,
-    store: KnowledgeStore | None = None,
-) -> ParsedDocument:
-    if isinstance(entry, (str, Path)):
-        file_path = entry
-        doc_role = default_role
-        vendor_id = default_vendor_id
-    else:
-        file_path = entry["path"]
-        doc_role = str(entry.get("doc_role", default_role))
-        vendor_id = entry.get("vendor_id", default_vendor_id)
-    return parser.parse_file(
-        path=file_path,
-        tender_id=tender_id,
-        doc_role=doc_role,
-        vendor_id=vendor_id,
-        store=store,
+) -> list[ParsedDocument]:
+    """Parse files together so older revisions are marked superseded."""
+    files = [
+        {"path": entry, "doc_role": default_role, "vendor_id": default_vendor_id}
+        if isinstance(entry, (str, Path))
+        else {
+            "path": entry["path"],
+            "doc_role": str(entry.get("doc_role", default_role)),
+            "vendor_id": entry.get("vendor_id") or default_vendor_id,
+        }
+        for entry in entries
+    ]
+    return parser.ingest_package(tender_id=tender_id, files=files)
+
+
+def _persist_inputs(
+    store: KnowledgeStore | None,
+    tender: Tender,
+    vendors: Sequence[Vendor],
+    docs_by_vendor: Mapping[str, Sequence[ParsedDocument]],
+    requirements: Sequence[Requirement] = (),
+    scope_items: Sequence[ScopeItem] = (),
+) -> None:
+    """Save what a tool's results will refer to; never overwrites already saved details."""
+    if store is None:
+        return
+    from bidguard.pipeline import (
+        _persist_parsed_documents_idempotent,
+        _persist_tender_entities_idempotent,
+    )
+
+    _persist_tender_entities_idempotent(
+        store, tender, vendors, requirements, scope_items, update_existing=False
+    )
+    _persist_parsed_documents_idempotent(
+        store, [d for v in vendors for d in docs_by_vendor.get(v.vendor_id, ())]
     )
 
 
@@ -312,37 +341,24 @@ def _resolve_documents_by_vendor(
 
     if files_by_vendor:
         for vid, entries in files_by_vendor.items():
-            bucket = docs_by_vendor.setdefault(vid, [])
-            for entry in entries:
-                bucket.append(
-                    _parse_file_entry(
-                        entry,
-                        parser=parser,
-                        tender_id=tender_id,
-                        default_role="vendor_bid",
-                        default_vendor_id=vid,
-                        store=None,
-                    )
+            docs_by_vendor.setdefault(vid, []).extend(
+                _parse_file_entries(
+                    entries, parser=parser, tender_id=tender_id, default_vendor_id=vid
                 )
+            )
         return docs_by_vendor, limitations
 
     if files:
-        for entry in files:
-            vid: str | None = None
-            if isinstance(entry, Mapping):
-                vid = entry.get("vendor_id")
-            if vid is None and len(vendors) == 1:
-                vid = vendors[0].vendor_id
-            parsed = _parse_file_entry(
-                entry,
-                parser=parser,
-                tender_id=tender_id,
-                default_role="vendor_bid" if vid else "tender_spec",
-                default_vendor_id=vid,
-                store=None,
-            )
-            if vid:
-                docs_by_vendor.setdefault(vid, []).append(parsed)
+        only_vendor = vendors[0].vendor_id if len(vendors) == 1 else None
+        for parsed in _parse_file_entries(
+            files,
+            parser=parser,
+            tender_id=tender_id,
+            default_role="vendor_bid" if only_vendor else "tender_spec",
+            default_vendor_id=only_vendor,
+        ):
+            if parsed.document.vendor_id:
+                docs_by_vendor.setdefault(parsed.document.vendor_id, []).append(parsed)
         return docs_by_vendor, limitations
 
     if store is not None:
@@ -586,6 +602,7 @@ def _tool_level_bids(arguments: Mapping[str, Any]) -> dict[str, Any]:
             files=arguments.get("files"),
             store=store,
         )
+        _persist_inputs(store, tender, [vendor], docs_by_vendor, scope_items=scope_items)
         result = leveler.level_vendor(
             tender=tender,
             vendor=vendor,
@@ -608,6 +625,7 @@ def _tool_level_bids(arguments: Mapping[str, Any]) -> dict[str, Any]:
         files=arguments.get("files"),
         store=store,
     )
+    _persist_inputs(store, tender, vendors, docs_by_vendor, scope_items=scope_items)
     report = leveler.level_tender(
         tender=tender,
         vendors=vendors,
@@ -644,6 +662,7 @@ def _tool_check_compliance(arguments: Mapping[str, Any]) -> dict[str, Any]:
             files=arguments.get("files"),
             store=store,
         )
+        _persist_inputs(store, tender, [vendor], docs_by_vendor, requirements=requirements)
         matrix = guard.evaluate_vendor(
             tender=tender,
             vendor=vendor,
@@ -666,6 +685,7 @@ def _tool_check_compliance(arguments: Mapping[str, Any]) -> dict[str, Any]:
         files=arguments.get("files"),
         store=store,
     )
+    _persist_inputs(store, tender, vendors, docs_by_vendor, requirements=requirements)
     result = guard.evaluate_tender(
         tender=tender,
         vendors=vendors,
@@ -698,6 +718,7 @@ def _tool_score_vendor(arguments: Mapping[str, Any]) -> dict[str, Any]:
             files=arguments.get("files"),
             store=store,
         )
+        _persist_inputs(store, tender, [vendor], docs_by_vendor)
         profile = agent.assess_vendor(
             tender=tender,
             vendor=vendor,
@@ -718,6 +739,7 @@ def _tool_score_vendor(arguments: Mapping[str, Any]) -> dict[str, Any]:
         files=arguments.get("files"),
         store=store,
     )
+    _persist_inputs(store, tender, vendors, docs_by_vendor)
     report = agent.assess_tender(
         tender=tender,
         vendors=vendors,
@@ -767,6 +789,17 @@ def _coerce_scoring_rule(raw: Any) -> DeliveryScoringRule | None:
     if isinstance(raw, DeliveryScoringRule):
         return raw
     return DeliveryScoringRule.model_validate(dict(raw))
+
+
+def _coerce_overrides(raw: Any) -> list[HumanOverrideRecord] | None:
+    """Accept one override or a list of overrides, as JSON objects or models."""
+    if not raw:
+        return None
+    items = [raw] if isinstance(raw, (Mapping, HumanOverrideRecord)) else list(raw)
+    return [
+        o if isinstance(o, HumanOverrideRecord) else HumanOverrideRecord.model_validate(dict(o))
+        for o in items
+    ]
 
 
 def _tool_predict_lead_time(arguments: Mapping[str, Any]) -> dict[str, Any]:
@@ -862,18 +895,12 @@ def _tool_evaluate_tender_package(arguments: Mapping[str, Any]) -> dict[str, Any
     )
 
     parser = DocumentIntakeParser()
-    tender_docs: list[ParsedDocument] = []
-    for entry in arguments.get("tender_documents") or ():
-        tender_docs.append(
-            _parse_file_entry(
-                entry,
-                parser=parser,
-                tender_id=tender.tender_id,
-                default_role="tender_spec",
-                default_vendor_id=None,
-                store=None,
-            )
-        )
+    tender_docs = _parse_file_entries(
+        arguments.get("tender_documents") or (),
+        parser=parser,
+        tender_id=tender.tender_id,
+        default_role="tender_spec",
+    )
 
     historical_records, csv_limitations = _resolve_historical_records(arguments)
     scoring_rule = _coerce_scoring_rule(arguments.get("delivery_scoring_rule"))
@@ -891,7 +918,7 @@ def _tool_evaluate_tender_package(arguments: Mapping[str, Any]) -> dict[str, Any
         mcda_weights=arguments.get("mcda_weights"),
         alternative_weightings=arguments.get("alternative_weightings"),
         cost_shift_pct=float(arguments.get("cost_shift_pct", 0.10)),
-        human_overrides=arguments.get("human_overrides"),
+        human_overrides=_coerce_overrides(arguments.get("human_overrides")),
         store=store,
         top_k=int(arguments.get("top_k", 5)),
     )
@@ -1048,7 +1075,10 @@ _TOOL_DEFINITIONS: dict[str, dict[str, Any]] = {
                 "mcda_weights": {"type": ["object", "null"]},
                 "alternative_weightings": {"type": ["object", "null"]},
                 "cost_shift_pct": {"type": "number", "default": 0.10},
-                "human_overrides": {"type": ["object", "null"]},
+                "human_overrides": {
+                    "type": ["array", "object", "null"],
+                    "items": {"type": "object"},
+                },
                 "db_path": {"type": ["string", "null"]},
                 "top_k": {"type": "integer", "default": 5},
             },
@@ -1369,7 +1399,7 @@ def _register_tools_on_fastmcp(mcp: Any) -> Any:
         mcda_weights: dict[str, float] | None = None,
         alternative_weightings: dict[str, dict[str, float]] | None = None,
         cost_shift_pct: float = 0.10,
-        human_overrides: dict[str, Any] | None = None,
+        human_overrides: list[dict[str, Any]] | dict[str, Any] | None = None,
         db_path: str | None = None,
         top_k: int = 5,
     ) -> dict[str, Any]:

@@ -27,6 +27,7 @@ BidGuard is organized into six layers:
    - `retriever.py`: Bidder-isolated `HybridRetriever` (BM25 + TF-IDF).
    - `nli.py`: `NLIClassifier` for stance/entailment classification.
    - `verifier.py`: `EvidenceVerifier` for clause deduplication, conflict detection, and human-review escalation.
+   - `scoping.py`: Keeps text about one requirement or scope item from affecting another.
    - `prompt_guard.py`: Prompt-injection detection and strict bidder isolation checks.
 
 5. **Layer 5 — Decision Engine (`src/bidguard/decision/`)**
@@ -108,7 +109,7 @@ All external API keys (`GOOGLE_API_KEY`, `OPENAI_API_KEY`, `DATA_GOV_IN_API_KEY`
 | `BIDGUARD_FREIGHT_RATE_PER_KM_TON` | Freight normalization rate | `12.0` |
 | `BIDGUARD_COMMISSIONING_DAY_RATE_INR` | Daily commissioning rate (INR) | `25000.0` |
 | `BIDGUARD_USD_TO_INR_RATE` | USD to INR conversion rate | `84.0` |
-| `GOOGLE_API_KEY` / `OPENAI_API_KEY` | Optional LLM API keys (also `BIDGUARD_*`) | unset |
+| `GOOGLE_API_KEY` / `OPENAI_API_KEY` | Reserved for optional LLM refinement; not used by the current pipeline (also `BIDGUARD_*`) | unset |
 | `DATA_GOV_IN_API_KEY` / `NEWS_API_KEY` | Optional public registry/news keys (also `BIDGUARD_*`) | unset |
 
 ---
@@ -126,6 +127,11 @@ Run the **12-case adversarial benchmark** (`tests/test_adversarial_benchmark.py`
 ```bash
 pytest tests/test_adversarial_benchmark.py -v
 ```
+
+Other test files worth knowing:
+
+- `tests/test_system_end_to_end.py`: sample PDFs, Streamlit UI, and real MCP clients over `stdio` and HTTP.
+- `tests/test_bug_hunt.py`: regression tests for bid wording, prices, revisions, saved databases, and citations.
 
 ---
 
@@ -214,6 +220,8 @@ docker build -t bidguard .
   - Streamlit: `streamlit run src/bidguard/ui/app.py --server.port 8502`
   - MCP Streamable HTTP: `python -m bidguard.mcp_server.server --transport streamable-http --port 8001`
 - **Docker Engine not running:** Start Docker Desktop (Windows/macOS) or the `docker` daemon (Linux) before running `docker build` or `docker run`.
+- **`DLL load failed` when starting the UI (Windows):** If an Application Control policy blocks the newest pandas, run `pip install pandas==2.2.3`.
+- **Databases from earlier versions:** Back up first; they are upgraded automatically when opened. A vendor that bid on several tenders may show a price of 0 for the later ones (it was never saved), so enter it again. Re-ingesting an old bid adds a second copy.
 - **Missing external registry data (`NOT_VERIFIED`):** When `DATA_GOV_IN_API_KEY` or `NEWS_API_KEY` are unset or unreachable offline, `VendorScoreAgent` / `VendorRegistryConnector` intentionally returns `NOT_VERIFIED` instead of fabricating external checks.
 
 ---
@@ -224,4 +232,7 @@ docker build -t bidguard .
 - **No automatic OCR for scanned PDFs:** Image-only or garbled PDF pages are flagged with `SCANNED_IMAGE_ONLY` / `GARBLED_OCR_TEXT` and `VISUAL_REVIEW_REQUIRED` for human inspection rather than silently OCR'd.
 - **Local deterministic verification:** NLI stance classification and compliance extraction run locally using deterministic rules and hybrid BM25/TF-IDF retrieval; ambiguous or conflicting clauses escalate for human review.
 - **Fictional sample data:** All tenders, vendors, and delivery records in `data/` are synthetic and for demonstration and testing only.
-- **Verification status:** The full test suite (`pytest`) passed **58 tests** after installing the declared dependencies. Live Streamlit UI and Docker container runs have not been verified in the latest repository check.
+- **Unmentioned scope is priced:** If a bidder does not address a scope item, the tender's configured rate is added to its evaluated cost. Confirm such items with the bidder before award.
+- **Delivery needs a scoring rule:** Without a configured `delivery_scoring_rule`, delivery scores zero for every bidder and the ranking is reported as unreliable.
+- **Wording rules are not exhaustive:** Unusual bid wording can be misread; a person should confirm important decisions.
+- **Verification status:** The full test suite (`pytest`) passed **144 tests** on Windows with Python 3.12 and pandas 2.2.3, including the 12-case adversarial benchmark, automated Streamlit UI tests, and real MCP clients. The Streamlit server was also started and responded. Docker and live registry/news lookups have not been verified.

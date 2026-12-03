@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 
 from bidguard.core.hashing import normalized_text_hash
 from bidguard.intake.parser import ParsedDocument
-from bidguard.intake.table_binder import BoundTableCell
+from bidguard.intake.table_binder import BoundTableCell, row_citation
 from bidguard.knowledge.models import (
     Evidence,
     GateDecision,
@@ -27,6 +27,7 @@ from bidguard.knowledge.store import KnowledgeStore
 from bidguard.verification.nli import NLIClassifier
 from bidguard.verification.prompt_guard import detect_prompt_injection
 from bidguard.verification.retriever import HybridRetriever, RetrievedPassage
+from bidguard.verification.scoping import ScopedRetriever, code_pattern, contains_code
 from bidguard.verification.verifier import EvidenceVerifier
 
 _NUMERIC_WITH_UNIT_RE = re.compile(
@@ -35,6 +36,20 @@ _NUMERIC_WITH_UNIT_RE = re.compile(
     r"kg|MT|tonnes?|tons?|km|mm|cm|m|%|°C|C|Ω|ohms?|nos\.?|pcs|units?|IP\d{2})?",
     re.IGNORECASE,
 )
+
+
+_DESIGNATION_RE = re.compile(
+    r"\b(?:IEC|IEEE|ISO|IS|BS|EN|ANSI|DIN|CBIP)(?:\s*/\s*[A-Z]+)?[\s:\-]*\d[\d\-.:]*"
+    r"|\bIP[\s\-]?[\dX]{2}\b|\b(?:Edition|Ed\.?)\s*\d+",
+)
+
+
+def _missing_designations(req: Requirement, texts: Sequence[str]) -> list[str]:
+    """Named designations in the requirement title (e.g. IP4X, 61850) absent from the evidence."""
+    joined = re.sub(code_pattern(req.code), " ", " ".join(texts), flags=re.IGNORECASE)
+    found = set(re.findall(r"[a-z0-9]+", joined.lower()))
+    wanted = re.findall(r"[a-z0-9]+", req.title.lower())
+    return [t for t in wanted if len(t) >= 4 and any(c.isdigit() for c in t) and t not in found]
 
 
 class RequirementEvaluation(BaseModel):
@@ -83,43 +98,6 @@ class SpecGuardResult(BaseModel):
     vendor_matrices: list[VendorSpecMatrix] = Field(default_factory=list)
 
 
-def _contains_code(text: str, code: str) -> bool:
-    if not code:
-        return False
-    pattern = rf"(?<![A-Za-z0-9]){re.escape(code.strip())}(?![A-Za-z0-9])"
-    return bool(re.search(pattern, text, re.IGNORECASE))
-
-
-class _ScopedRequirementRetriever:
-    """Prevents passages explicitly tagged with a different Requirement.code from bleeding across."""
-
-    def __init__(
-        self,
-        inner: HybridRetriever,
-        target_code: str,
-        all_codes: Sequence[str],
-    ) -> None:
-        self._inner = inner
-        self.vendor_id = inner.vendor_id
-        self._target_code = target_code.strip()
-        self._other_codes = [
-            c.strip()
-            for c in all_codes
-            if c.strip() and c.strip().lower() != self._target_code.lower()
-        ]
-
-    def retrieve(self, query: str, top_k: int = 5) -> list[RetrievedPassage]:
-        passages = self._inner.retrieve(query, top_k=max(top_k * 2, 10))
-        filtered: list[RetrievedPassage] = []
-        for p in passages:
-            if _contains_code(p.text, self._target_code):
-                filtered.append(p)
-                continue
-            if not any(_contains_code(p.text, oc) for oc in self._other_codes):
-                filtered.append(p)
-        return filtered[:top_k]
-
-
 def _build_source_location(ev: Evidence) -> dict[str, Any]:
     return {
         "doc_version_id": ev.doc_version_id,
@@ -153,6 +131,8 @@ def _extract_numeric_and_unit(
             flags=re.IGNORECASE,
         )
 
+    # Standards and designations (IEC 61850, IP4X, Edition 2) are names, not measurements.
+    cleaned = _DESIGNATION_RE.sub(" ", cleaned)
     matches = list(_NUMERIC_WITH_UNIT_RE.finditer(cleaned))
     if not matches:
         return None, None
@@ -173,58 +153,86 @@ def _extract_numeric_and_unit(
     return float(first.group(1).replace(",", "")), None
 
 
+def _cite_row(
+    documents: Sequence[ParsedDocument], doc_id: str, page_number: int, row_text: str
+) -> tuple[int, int, str]:
+    """Locate a bound table row in its source page: (char_start, char_end, quote)."""
+    for doc in documents:
+        if doc.document.doc_version_id != doc_id:
+            continue
+        page_text = next((p.text_content for p in doc.pages if p.page_number == page_number), "")
+        for table in doc.tables:
+            rows: dict[int, list[BoundTableCell]] = {}
+            for cell in table.cells:
+                if table.page_number == page_number:
+                    rows.setdefault(cell.row_index, []).append(cell)
+            for row in rows.values():
+                cells = sorted(row, key=lambda c: c.col_index)
+                text = " | ".join(f"{c.column_header}: {c.cell_value}" for c in cells if c.cell_value)
+                if text == row_text:
+                    return row_citation(page_text, [c.cell_value for c in cells], row_text)
+    return 0, 0, row_text
+
+
 def _find_table_numeric_match(
     req: Requirement,
     documents: Sequence[ParsedDocument],
+    all_codes: Sequence[str] = (),
 ) -> tuple[str, int, str, float | None, str | None] | None:
     """Search non-superseded BoundTables for a row matching a PERFORMANCE Requirement."""
-    code_lower = req.code.strip().lower()
+    other_codes = [c for c in all_codes if c.strip().lower() != req.code.strip().lower()]
     title_tokens = {
         tok
         for tok in re.findall(r"[a-z0-9]+", f"{req.title} {req.description}".lower())
         if len(tok) >= 3
     }
 
-    for parsed_doc in documents:
-        if parsed_doc.document.is_superseded:
-            continue
-        doc_id = parsed_doc.document.doc_version_id
-        for table in parsed_doc.tables:
-            rows_by_idx: dict[int, list[BoundTableCell]] = {}
-            for cell in table.cells:
-                rows_by_idx.setdefault(cell.row_index, []).append(cell)
+    # Pass 1: exact item code anywhere. Pass 2: similar wording, never another item's row.
+    for by_code in (True, False):
+        for parsed_doc in documents:
+            if parsed_doc.document.is_superseded:
+                continue
+            doc_id = parsed_doc.document.doc_version_id
+            for table in parsed_doc.tables:
+                rows_by_idx: dict[int, list[BoundTableCell]] = {}
+                for cell in table.cells:
+                    rows_by_idx.setdefault(cell.row_index, []).append(cell)
 
-            for row_idx in sorted(rows_by_idx):
-                cells = sorted(rows_by_idx[row_idx], key=lambda c: c.col_index)
-                row_text = " | ".join(
-                    f"{c.column_header}: {c.cell_value}" for c in cells if c.cell_value
-                )
-                row_lower = row_text.lower()
-                row_tokens = set(re.findall(r"[a-z0-9]+", row_lower))
-
-                code_hit = bool(code_lower and _contains_code(row_text, req.code))
-                title_hits = len(title_tokens & row_tokens)
-                if not code_hit and title_hits < min(2, max(1, len(title_tokens))):
-                    continue
-
-                row_unit_cell = next(
-                    (
-                        c.cell_value.strip()
-                        for c in cells
-                        if "unit" in c.column_header.lower() and c.cell_value.strip()
-                    ),
-                    None,
-                )
-                for cell in cells:
-                    val, unit = _extract_numeric_and_unit(
-                        cell.cell_value,
-                        preferred_unit=req.numeric_unit,
-                        code_to_strip=req.code,
+                for row_idx in sorted(rows_by_idx):
+                    cells = sorted(rows_by_idx[row_idx], key=lambda c: c.col_index)
+                    row_text = " | ".join(
+                        f"{c.column_header}: {c.cell_value}" for c in cells if c.cell_value
                     )
-                    if val is not None:
-                        resolved_unit = unit or cell.unit or row_unit_cell
-                        return doc_id, table.page_number, row_text, val, resolved_unit
-                return doc_id, table.page_number, row_text, None, None
+                    row_lower = row_text.lower()
+                    row_tokens = set(re.findall(r"[a-z0-9]+", row_lower))
+
+                    title_hits = len(title_tokens & row_tokens)
+                    if by_code:
+                        if not contains_code(row_text, req.code):
+                            continue
+                    elif title_hits < min(2, max(1, len(title_tokens))) or any(
+                        contains_code(row_text, c) for c in other_codes
+                    ):
+                        continue
+
+                    row_unit_cell = next(
+                        (
+                            c.cell_value.strip()
+                            for c in cells
+                            if "unit" in c.column_header.lower() and c.cell_value.strip()
+                        ),
+                        None,
+                    )
+                    for cell in cells:
+                        val, unit = _extract_numeric_and_unit(
+                            cell.cell_value,
+                            preferred_unit=req.numeric_unit,
+                            code_to_strip=req.code,
+                        )
+                        if val is not None:
+                            resolved_unit = unit or cell.unit or row_unit_cell
+                            return doc_id, table.page_number, row_text, val, resolved_unit
+                    return doc_id, table.page_number, row_text, None, None
     return None
 
 
@@ -246,6 +254,7 @@ class SpecGuard:
         requirements: Sequence[Requirement],
         documents_by_vendor: Mapping[str, Sequence[ParsedDocument]],
         *,
+        other_codes: Sequence[str] = (),
         store: KnowledgeStore | None = None,
         top_k: int = 5,
     ) -> SpecGuardResult:
@@ -256,6 +265,7 @@ class SpecGuard:
                 vendor=vendor,
                 requirements=requirements,
                 documents=documents_by_vendor.get(vendor.vendor_id, ()),
+                other_codes=other_codes,
                 store=store,
                 top_k=top_k,
             )
@@ -275,6 +285,7 @@ class SpecGuard:
         requirements: Sequence[Requirement],
         documents: Sequence[ParsedDocument],
         *,
+        other_codes: Sequence[str] = (),
         store: KnowledgeStore | None = None,
         top_k: int = 5,
     ) -> VendorSpecMatrix:
@@ -284,7 +295,7 @@ class SpecGuard:
             vendor_id=vendor.vendor_id,
             exclude_superseded=True,
         )
-        all_codes = [r.code for r in requirements if r.code]
+        all_codes = [r.code for r in requirements if r.code] + list(other_codes)
 
         evaluations: list[RequirementEvaluation] = []
         gate_decisions: list[GateDecision] = []
@@ -338,7 +349,7 @@ class SpecGuard:
         store: KnowledgeStore | None,
         top_k: int,
     ) -> tuple[RequirementEvaluation, GateDecision]:
-        scoped_retriever = _ScopedRequirementRetriever(retriever, req.code, all_codes)
+        scoped_retriever = ScopedRetriever(retriever, req.code, all_codes)
         ver_result = self.verifier.verify_requirement(
             req,
             vendor.vendor_id,
@@ -406,21 +417,22 @@ class SpecGuard:
 
         # For PERFORMANCE requirements, extract numeric value + unit from tables or text
         if req.category_tier == MaterialityTier.PERFORMANCE:
-            table_match = _find_table_numeric_match(req, documents)
+            table_match = _find_table_numeric_match(req, documents, all_codes)
             if table_match is not None:
                 doc_id, page_no, row_text, t_val, t_unit = table_match
                 quoted_val, quoted_unit = t_val, t_unit
                 if not evidences and not detect_prompt_injection(row_text).injection_detected:
+                    row_start, row_end, row_quote = _cite_row(documents, doc_id, page_no, row_text)
                     tbl_ev = Evidence(
                         evidence_id=f"ev_{uuid.uuid4().hex[:12]}",
                         doc_version_id=doc_id,
                         vendor_id=vendor.vendor_id,
                         page_number=page_no,
-                        char_start=0,
-                        char_end=len(row_text),
+                        char_start=row_start,
+                        char_end=row_end,
                         bbox=None,
-                        quote_text=row_text,
-                        normalized_text_hash=normalized_text_hash(row_text),
+                        quote_text=row_quote,
+                        normalized_text_hash=normalized_text_hash(row_quote),
                         nli_label=NLILabel.SUPPORTED if t_val is not None else NLILabel.NOT_ESTABLISHED,
                         confidence=0.85 if t_val is not None else 0.30,
                     )
@@ -435,7 +447,9 @@ class SpecGuard:
                         ]
 
             if quoted_val is None and evidences:
-                for ev in evidences:
+                # Prefer text labelled with this requirement; unrelated text is not a measurement.
+                labelled = [ev for ev in evidences if contains_code(ev.quote_text, req.code)]
+                for ev in labelled or evidences:
                     v, u = _extract_numeric_and_unit(
                         ev.quote_text,
                         preferred_unit=req.numeric_unit,
@@ -452,6 +466,14 @@ class SpecGuard:
                 scope_state=scope_state,
                 quoted_val=quoted_val,
                 quoted_unit=quoted_unit,
+                qualitative_supported=(
+                    nli_label == NLILabel.SUPPORTED
+                    and scope_state == ScopeState.INCLUDED
+                    and not _missing_designations(
+                        req,
+                        [ev.quote_text for ev in evidences if ev.nli_label == NLILabel.SUPPORTED],
+                    )
+                ),
                 has_quality_or_superseded_block=any(
                     "OCR" in r or "visual review" in r or "superseded" in r
                     for r in unreliable_reasons
@@ -511,6 +533,7 @@ class SpecGuard:
         quoted_val: float | None,
         quoted_unit: str | None,
         has_quality_or_superseded_block: bool,
+        qualitative_supported: bool = False,
     ) -> tuple[GateVerdict, str, bool, bool, list[str]]:
         """Apply 5-tier materiality rules. Returns (verdict, rule, signoff, escalated, unreliable)."""
         tier = req.category_tier
@@ -616,6 +639,15 @@ class SpecGuard:
                     True,
                     [],
                 )
+
+            is_qualitative = (
+                req.numeric_unit is None
+                and req.numeric_target is None
+                and req.min_val is None
+                and req.max_val is None
+            )
+            if is_qualitative and quoted_val is None and qualitative_supported:
+                return (GateVerdict.PASS_GATES, "PERFORMANCE_QUALITATIVE_SUPPORTED", False, False, [])
 
             if quoted_val is None:
                 verdict = GateVerdict.FAIL_GATES if req.is_hard_gate else GateVerdict.CONDITIONAL
