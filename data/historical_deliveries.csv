@@ -1,0 +1,63 @@
+po_date,promised_date,dispatch_date,actual_delivery_date,equipment_category,quantity,origin,destination,vendor,partial_shipment_flag
+2021-06-15,2021-10-16,2021-10-14,2021-10-19,11kv_switchgear,4,"Pune, IN",Mumbai Substation,Apex Switchgear Pvt. Ltd. (Fictional),false
+2021-07-19,2021-11-23,2021-12-07,2021-12-13,11kv_switchgear,6,"Vadodara, IN",Hyderabad Grid,Bharat Switchgear Industries (Fictional),false
+2021-08-22,2021-12-31,2022-01-14,2022-01-21,11kv_switchgear,8,"Chennai, IN",Ahmedabad Plant,Crest Power Equipment Ltd. (Fictional),false
+2021-09-25,2022-02-07,2022-03-01,2022-03-09,11kv_switchgear,10,"Bengaluru, IN",Delhi NCR,Delta Grid Equipments (Fictional),true
+2021-10-29,2022-03-17,2022-03-26,2022-03-31,11kv_switchgear,12,"Pune, IN",Nagpur Depot,Apex Switchgear Pvt. Ltd. (Fictional),false
+2021-12-02,2022-04-04,2022-04-19,2022-04-25,11kv_switchgear,4,"Vadodara, IN",Mumbai Substation,Bharat Switchgear Industries (Fictional),false
+2022-01-05,2022-05-12,2022-05-18,2022-05-25,11kv_switchgear,6,"Chennai, IN",Hyderabad Grid,Crest Power Equipment Ltd. (Fictional),false
+2022-02-08,2022-06-19,2022-07-12,2022-07-20,11kv_switchgear,8,"Bengaluru, IN",Ahmedabad Plant,Delta Grid Equipments (Fictional),true
+2022-03-14,2022-07-27,2022-08-06,2022-08-11,11kv_switchgear,10,"Pune, IN",Delhi NCR,Apex Switchgear Pvt. Ltd. (Fictional),false
+2022-04-17,2022-09-03,2022-09-20,2022-09-26,11kv_switchgear,12,"Vadodara, IN",Nagpur Depot,Bharat Switchgear Industries (Fictional),false
+2022-05-21,2022-09-21,2022-09-28,2022-10-05,11kv_switchgear,4,"Chennai, IN",Mumbai Substation,Crest Power Equipment Ltd. (Fictional),false
+2022-06-24,2022-10-29,2022-11-22,2022-11-30,11kv_switchgear,6,"Bengaluru, IN",Hyderabad Grid,Delta Grid Equipments (Fictional),true
+2022-07-28,2022-12-06,2022-12-08,2022-12-13,11kv_switchgear,8,"Pune, IN",Ahmedabad Plant,Apex Switchgear Pvt. Ltd. (Fictional),false
+2022-08-31,2023-01-13,2023-01-31,2023-02-06,11kv_switchgear,10,"Vadodara, IN",Delhi NCR,Bharat Switchgear Industries (Fictional),false
+2022-10-04,2023-02-20,2023-03-10,2023-03-17,11kv_switchgear,12,"Chennai, IN",Nagpur Depot,Crest Power Equipment Ltd. (Fictional),false
+2022-11-07,2023-03-10,2023-03-26,2023-04-03,11kv_switchgear,4,"Bengaluru, IN",Mumbai Substation,Delta Grid Equipments (Fictional),true
+2022-12-11,2023-04-17,2023-04-20,2023-04-25,11kv_switchgear,6,"Pune, IN",Hyderabad Grid,Apex Switchgear Pvt. Ltd. (Fictional),false
+2023-01-14,2023-05-25,2023-06-13,2023-06-19,11kv_switchgear,8,"Vadodara, IN",Ahmedabad Plant,Bharat Switchgear Industries (Fictional),false
+2023-02-17,2023-07-02,2023-07-12,2023-07-19,11kv_switchgear,10,"Chennai, IN",Delhi NCR,Crest Power Equipment Ltd. (Fictional),false
+2023-03-23,2023-08-09,2023-09-05,2023-09-13,11kv_switchgear,12,"Bengaluru, IN",Nagpur Depot,Delta Grid Equipments (Fictional),true
+2023-04-26,2023-08-27,2023-08-31,2023-09-05,11kv_switchgear,4,"Pune, IN",Mumbai Substation,Apex Switchgear Pvt. Ltd. (Fictional),false
+2023-05-30,2023-10-04,2023-10-15,2023-10-21,11kv_switchgear,6,"Vadodara, IN",Hyderabad Grid,Bharat Switchgear Industries (Fictional),false
+2023-07-03,2023-11-11,2023-11-22,2023-11-29,11kv_switchgear,8,"Chennai, IN",Ahmedabad Plant,Crest Power Equipment Ltd. (Fictional),false
+2023-08-06,2023-12-19,2024-01-16,2024-01-24,11kv_switchgear,10,"Bengaluru, IN",Delhi NCR,Delta Grid Equipments (Fictional),true
+2023-09-09,2024-01-26,2024-02-01,2024-02-06,11kv_switchgear,12,"Pune, IN",Nagpur Depot,Apex Switchgear Pvt. Ltd. (Fictional),false
+2023-10-13,2024-02-13,2024-02-25,2024-03-02,11kv_switchgear,4,"Vadodara, IN",Mumbai Substation,Bharat Switchgear Industries (Fictional),false
+2023-11-16,2024-03-22,2024-04-03,2024-04-10,11kv_switchgear,6,"Chennai, IN",Hyderabad Grid,Crest Power Equipment Ltd. (Fictional),false
+2023-12-20,2024-04-29,2024-05-19,2024-05-27,11kv_switchgear,8,"Bengaluru, IN",Ahmedabad Plant,Delta Grid Equipments (Fictional),true
+2024-01-23,2024-06-06,2024-06-13,2024-06-18,11kv_switchgear,10,"Pune, IN",Delhi NCR,Apex Switchgear Pvt. Ltd. (Fictional),false
+2024-02-26,2024-07-14,2024-08-06,2024-08-12,11kv_switchgear,12,"Vadodara, IN",Nagpur Depot,Bharat Switchgear Industries (Fictional),false
+2024-03-31,2024-08-01,2024-08-05,2024-08-12,11kv_switchgear,4,"Chennai, IN",Mumbai Substation,Crest Power Equipment Ltd. (Fictional),false
+2024-05-04,2024-09-08,2024-09-29,2024-10-07,11kv_switchgear,6,"Bengaluru, IN",Hyderabad Grid,Delta Grid Equipments (Fictional),true
+2024-06-07,2024-10-16,2024-10-24,2024-10-29,11kv_switchgear,8,"Pune, IN",Ahmedabad Plant,Apex Switchgear Pvt. Ltd. (Fictional),false
+2024-07-11,2024-11-23,2024-12-08,2024-12-14,11kv_switchgear,10,"Vadodara, IN",Delhi NCR,Bharat Switchgear Industries (Fictional),false
+2024-08-14,2024-12-31,2025-01-15,2025-01-22,11kv_switchgear,12,"Chennai, IN",Nagpur Depot,Crest Power Equipment Ltd. (Fictional),false
+2024-09-17,2025-01-18,2025-02-09,2025-02-17,11kv_switchgear,4,"Bengaluru, IN",Mumbai Substation,Delta Grid Equipments (Fictional),true
+2024-10-21,2025-02-25,2025-02-25,2025-03-02,11kv_switchgear,6,"Pune, IN",Hyderabad Grid,Apex Switchgear Pvt. Ltd. (Fictional),false
+2024-11-24,2025-04-04,2025-04-20,2025-04-26,11kv_switchgear,8,"Vadodara, IN",Ahmedabad Plant,Bharat Switchgear Industries (Fictional),false
+2024-12-28,2025-05-12,2025-05-28,2025-06-04,11kv_switchgear,10,"Chennai, IN",Delhi NCR,Crest Power Equipment Ltd. (Fictional),false
+2025-01-31,2025-06-19,2025-07-13,2025-07-21,11kv_switchgear,12,"Bengaluru, IN",Nagpur Depot,Delta Grid Equipments (Fictional),true
+2025-03-06,2025-07-07,2025-07-08,2025-07-13,11kv_switchgear,4,"Pune, IN",Mumbai Substation,Apex Switchgear Pvt. Ltd. (Fictional),false
+2025-04-09,2025-08-14,2025-08-31,2025-09-06,11kv_switchgear,6,"Vadodara, IN",Hyderabad Grid,Bharat Switchgear Industries (Fictional),false
+2025-05-13,2025-09-21,2025-09-29,2025-10-06,11kv_switchgear,8,"Chennai, IN",Ahmedabad Plant,Crest Power Equipment Ltd. (Fictional),false
+2025-06-16,2025-10-29,2025-11-23,2025-12-01,11kv_switchgear,10,"Bengaluru, IN",Delhi NCR,Delta Grid Equipments (Fictional),true
+2025-11-10,2026-03-20,,,11kv_switchgear,8,"Pune, IN",Mumbai Substation,Apex Switchgear Pvt. Ltd. (Fictional),false
+2025-11-25,2026-04-04,,,11kv_switchgear,8,"Vadodara, IN",Hyderabad Grid,Bharat Switchgear Industries (Fictional),false
+2023-02-01,2023-06-24,2023-06-30,2023-07-06,distribution_transformer,2,"Bhopal, IN",Hyderabad Grid,Delta Grid Equipments (Fictional),false
+2023-04-02,2023-08-31,2023-09-19,2023-09-25,distribution_transformer,4,"Bhopal, IN",Ahmedabad Plant,Delta Grid Equipments (Fictional),false
+2023-06-01,2023-11-07,2023-11-18,2023-11-24,distribution_transformer,6,"Bhopal, IN",Delhi NCR,Delta Grid Equipments (Fictional),false
+2023-07-31,2023-12-21,2024-01-08,2024-01-14,distribution_transformer,2,"Bhopal, IN",Nagpur Depot,Delta Grid Equipments (Fictional),false
+2023-09-29,2024-02-27,2024-03-08,2024-03-14,distribution_transformer,4,"Bhopal, IN",Mumbai Substation,Delta Grid Equipments (Fictional),false
+2023-11-28,2024-05-05,2024-05-28,2024-06-03,distribution_transformer,6,"Bhopal, IN",Hyderabad Grid,Delta Grid Equipments (Fictional),false
+2024-01-27,2024-06-18,2024-06-27,2024-07-03,distribution_transformer,2,"Bhopal, IN",Ahmedabad Plant,Delta Grid Equipments (Fictional),false
+2024-03-27,2024-08-25,2024-09-16,2024-09-22,distribution_transformer,4,"Bhopal, IN",Delhi NCR,Delta Grid Equipments (Fictional),false
+2024-05-26,2024-11-01,2024-11-15,2024-11-21,distribution_transformer,6,"Bhopal, IN",Nagpur Depot,Delta Grid Equipments (Fictional),false
+2024-07-25,2024-12-15,2025-01-05,2025-01-11,distribution_transformer,2,"Bhopal, IN",Mumbai Substation,Delta Grid Equipments (Fictional),false
+2023-06-01,2024-02-26,2024-03-07,2024-03-17,power_transformer,1,"Vadodara, IN",Mumbai Substation,Crest Power Equipment Ltd. (Fictional),false
+2023-09-04,2024-05-31,2024-06-25,2024-07-05,power_transformer,1,"Vadodara, IN",Mumbai Substation,Crest Power Equipment Ltd. (Fictional),false
+2023-12-08,2024-09-03,2024-10-13,2024-10-23,power_transformer,1,"Vadodara, IN",Mumbai Substation,Crest Power Equipment Ltd. (Fictional),false
+2024-03-12,2024-12-07,2025-01-31,2025-02-10,power_transformer,1,"Vadodara, IN",Mumbai Substation,Crest Power Equipment Ltd. (Fictional),false
+2024-06-15,2025-03-12,2025-05-21,2025-05-31,power_transformer,1,"Vadodara, IN",Mumbai Substation,Crest Power Equipment Ltd. (Fictional),false
+2024-09-18,2025-06-15,2025-09-08,2025-09-18,power_transformer,1,"Vadodara, IN",Mumbai Substation,Crest Power Equipment Ltd. (Fictional),false

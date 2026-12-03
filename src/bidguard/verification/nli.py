@@ -66,19 +66,22 @@ _QUALITY_BLOCK_FLAGS = frozenset({"GARBLED_OCR_TEXT", "SCANNED_IMAGE_ONLY"})
 _RESPONSIBILITY_TRANSFER_RE = re.compile(
     r"\b(?:by\s+(?:the\s+)?(?:owner|buyer|client|others|purchaser|employer)"
     r"|(?:owner|buyer|client|purchaser)(?:'s)?\s+(?:responsibility|scope|supply)"
+    r"|(?:owner|buyer|client|purchaser)\s+to\s+(?:supply|provide|furnish|arrange)"
     r"|(?:supplied|provided|furnished|arranged)\s+by\s+(?:the\s+)?(?:owner|buyer|client|others))\b",
     re.IGNORECASE,
 )
 
 _EXCEPTION_RE = re.compile(
-    r"\b(?:included\s+except(?:\s+for)?|except\s+for|excluding|other\s+than|with\s+the\s+exception\s+of|save\s+for)\b([^.;\n]*)",
+    r"\b(?:included\s+except(?:\s+for)?|except\s+for|excluding|other\s+than|with\s+(?:the\s+)?exception\s+of|save\s+for)\b([^.;\n]*)",
     re.IGNORECASE,
 )
 
 _NEGATION_RE = re.compile(
-    r"\b(?:not\s+included|is\s+not\s+included|are\s+not\s+included|excluded|does\s+not\s+include"
-    r"|do\s+not\s+include|shall\s+not\s+include|no\s+provision\s+for|without|not\s+in\s+scope"
-    r"|out\s+of\s+scope|omitted|not\s+provided|not\s+covered)\b",
+    r"\b(?:not\s+included|is\s+not\s+included|are\s+not\s+included|shall\s+not\s+be\s+included"
+    r"|will\s+not\s+be\s+included|excluded|does\s+not\s+include|do\s+not\s+include"
+    r"|shall\s+not\s+include|does\s+not\s+comply|do\s+not\s+comply|non[- ]compliant"
+    r"|not\s+compliant|no\s+provision\s+for|without|not\s+in\s+scope"
+    r"|out\s+of\s+scope|omitted|not\s+provided|not\s+covered|not\s+offered)\b",
     re.IGNORECASE,
 )
 

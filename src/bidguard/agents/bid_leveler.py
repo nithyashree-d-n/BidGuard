@@ -53,7 +53,9 @@ _STATUS_COL_RE = re.compile(
     re.IGNORECASE,
 )
 _UNPRICED_CELL_RE = re.compile(
-    r"\b(?:unpriced|not\s+priced|tba|tbd|optional|quoted\s+separately|n/?a)\b|^[-–—]+$",
+    r"\b(?:unpriced|not\s+priced|tba|tbd|optional|quoted\s+separately|n/?a"
+    r"|as\s+applicable|at\s+actuals|to\s+be\s+agreed|subject\s+to\s+site)\b"
+    r"|\d[\d,]*(?:\.\d+)?\s*(?:-|–|—|to)\s*\d[\d,]*(?:\.\d+)?|^[-–—]+$",
     re.IGNORECASE,
 )
 

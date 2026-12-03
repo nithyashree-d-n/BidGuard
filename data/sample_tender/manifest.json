@@ -1,0 +1,151 @@
+{
+  "fictional_notice": "All tender details, vendors, GSTINs, and figures are 100% fictional sample data.",
+  "tender": {
+    "tender_id": "TND-SAMPLE-11KV-2026-001",
+    "title": "11kV Metal-Clad VCB Switchgear Package (FICTIONAL SAMPLE)",
+    "currency": "INR",
+    "equipment_category": "11kv_switchgear",
+    "target_delivery_date": "2026-08-15",
+    "tax_config": {
+      "tax_rate_pct": 18.0
+    },
+    "rate_card": {
+      "freight_per_km_ton": 12.0,
+      "commissioning_day_rate_inr": 25000.0
+    }
+  },
+  "vendors": [
+    {
+      "vendor_id": "V-APEX",
+      "name": "Apex Switchgear Pvt. Ltd. (Fictional)",
+      "gstin": "27AABCA0001F1Z5",
+      "base_bid_amount": 17800000.0,
+      "currency": "INR"
+    },
+    {
+      "vendor_id": "V-BHARAT",
+      "name": "Bharat Switchgear Industries (Fictional)",
+      "gstin": "24AABCB0002F1Z2",
+      "base_bid_amount": 15950000.0,
+      "currency": "INR"
+    },
+    {
+      "vendor_id": "V-CREST",
+      "name": "Crest Power Equipment Ltd. (Fictional)",
+      "gstin": "33AABCC0003F1Z9",
+      "base_bid_amount": 17100000.0,
+      "currency": "INR"
+    }
+  ],
+  "requirements": [
+    {
+      "requirement_id": "REQ-1",
+      "code": "REQ-IEC-62271",
+      "title": "IEC 62271-200 31.5kA Type Test & IAC AFLR",
+      "description": "Switchgear panels shall be type-tested per IEC 62271-200 at 31.5 kA 3s and IAC AFLR 31.5 kA 1s.",
+      "category_tier": "CRITICAL_SAFETY_STATUTORY",
+      "is_hard_gate": true
+    },
+    {
+      "requirement_id": "REQ-2",
+      "code": "REQ-IP4X",
+      "title": "IP4X Enclosure Ingress Protection",
+      "description": "Enclosure ingress protection shall be minimum IP4X per IEC 60529.",
+      "category_tier": "PERFORMANCE",
+      "is_hard_gate": false
+    },
+    {
+      "requirement_id": "REQ-3",
+      "code": "REQ-RELAYS",
+      "title": "IEC 61850 Edition 2 Numerical Relays",
+      "description": "Numerical protection relays shall support IEC 61850 Edition 2 with dual fiber-optic Ethernet ports.",
+      "category_tier": "PERFORMANCE",
+      "is_hard_gate": false
+    },
+    {
+      "requirement_id": "REQ-4",
+      "code": "REQ-FAT",
+      "title": "Witnessed Factory Acceptance Test",
+      "description": "Factory Acceptance Test witnessed by Buyer representative shall be included.",
+      "category_tier": "DOCUMENTATION",
+      "is_hard_gate": false
+    },
+    {
+      "requirement_id": "REQ-5",
+      "code": "REQ-WARRANTY",
+      "title": "24-Month Commissioning Warranty",
+      "description": "Minimum 24 months warranty from commissioning or 30 months from dispatch.",
+      "category_tier": "STRUCTURAL_ESSENTIAL",
+      "is_hard_gate": false
+    }
+  ],
+  "scope_items": [
+    {
+      "scope_item_id": "SC-1",
+      "code": "SC-PANELS",
+      "description": "11kV VCB Switchgear Panels (12 Nos)",
+      "unit": "LOT",
+      "estimated_qty": 1.0,
+      "default_rate": 14500000.0
+    },
+    {
+      "scope_item_id": "SC-2",
+      "code": "SC-RELAYS",
+      "description": "Numerical Protection Relay Suite (IEC 61850)",
+      "unit": "LOT",
+      "estimated_qty": 1.0,
+      "default_rate": 1850000.0
+    },
+    {
+      "scope_item_id": "SC-3",
+      "code": "SC-FAT",
+      "description": "Factory Acceptance Test",
+      "unit": "LOT",
+      "estimated_qty": 1.0,
+      "default_rate": 350000.0
+    },
+    {
+      "scope_item_id": "SC-4",
+      "code": "SC-FREIGHT",
+      "description": "Inland Freight and Transit Insurance",
+      "unit": "LOT",
+      "estimated_qty": 1.0,
+      "default_rate": 450000.0
+    },
+    {
+      "scope_item_id": "SC-5",
+      "code": "SC-COMM",
+      "description": "Site Testing and Commissioning",
+      "unit": "LOT",
+      "estimated_qty": 1.0,
+      "default_rate": 680000.0
+    }
+  ],
+  "documents": [
+    {
+      "filename": "tender_spec_11kv_switchgear.pdf",
+      "doc_role": "tender_spec",
+      "vendor_id": null
+    },
+    {
+      "filename": "addendum_01_11kv_switchgear.pdf",
+      "doc_role": "addendum",
+      "vendor_id": null
+    },
+    {
+      "filename": "bid_vendor_a_apex_switchgear.pdf",
+      "doc_role": "vendor_bid",
+      "vendor_id": "V-APEX"
+    },
+    {
+      "filename": "bid_vendor_b_bharat_switchgear.pdf",
+      "doc_role": "vendor_bid",
+      "vendor_id": "V-BHARAT"
+    },
+    {
+      "filename": "bid_vendor_c_crest_power.pdf",
+      "doc_role": "vendor_bid",
+      "vendor_id": "V-CREST"
+    }
+  ]
+}

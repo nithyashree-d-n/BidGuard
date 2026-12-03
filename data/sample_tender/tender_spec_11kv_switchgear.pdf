@@ -1,0 +1,201 @@
+%PDF-1.4
+%“Œ‹ž ReportLab Generated PDF document (opensource)
+1 0 obj
+<<
+/F1 2 0 R /F2 3 0 R /F3 5 0 R
+>>
+endobj
+2 0 obj
+<<
+/BaseFont /Helvetica /Encoding /WinAnsiEncoding /Name /F1 /Subtype /Type1 /Type /Font
+>>
+endobj
+3 0 obj
+<<
+/BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding /Name /F2 /Subtype /Type1 /Type /Font
+>>
+endobj
+4 0 obj
+<<
+/Contents 10 0 R /MediaBox [ 0 0 595.2756 841.8898 ] /Parent 9 0 R /Resources <<
+/Font 1 0 R /ProcSet [ /PDF /Text /ImageB /ImageC /ImageI ]
+>> /Rotate 0 /Trans <<
+
+>> 
+  /Type /Page
+>>
+endobj
+5 0 obj
+<<
+/BaseFont /Courier /Encoding /WinAnsiEncoding /Name /F3 /Subtype /Type1 /Type /Font
+>>
+endobj
+6 0 obj
+<<
+/Contents 11 0 R /MediaBox [ 0 0 595.2756 841.8898 ] /Parent 9 0 R /Resources <<
+/Font 1 0 R /ProcSet [ /PDF /Text /ImageB /ImageC /ImageI ]
+>> /Rotate 0 /Trans <<
+
+>> 
+  /Type /Page
+>>
+endobj
+7 0 obj
+<<
+/PageMode /UseNone /Pages 9 0 R /Type /Catalog
+>>
+endobj
+8 0 obj
+<<
+/Author (BidGuard Sample Data Generator \(Fictional\)) /CreationDate (D:20261203152009+05'00') /Creator (\(unspecified\)) /Keywords () /ModDate (D:20261203152009+05'00') /Producer (ReportLab PDF Library - \(opensource\)) 
+  /Subject (\(unspecified\)) /Title (TND-SAMPLE-11KV-2026-001 Rev A) /Trapped /False
+>>
+endobj
+9 0 obj
+<<
+/Count 2 /Kids [ 4 0 R 6 0 R ] /Type /Pages
+>>
+endobj
+10 0 obj
+<<
+/Length 2723
+>>
+stream
+1 0 0 1 0 0 cm  BT /F1 12 Tf 14.4 TL ET
+q
+BT /F1 8 Tf 9.6 TL ET
+.294118 .333333 .388235 rg
+BT 1 0 0 1 51.02362 34.01575 Tm (TND-SAMPLE-11KV-2026-001 Rev A \177 FICTIONAL SAMPLE DATA) Tj T* ET
+BT 1 0 0 1 518.9 34.01575 Tm (Page 1) Tj T* ET
+Q
+q
+1 0 0 1 57.02362 778.5354 cm
+q
+.996078 .886275 .886275 rg
+n -4 -4 489.2283 20 re f*
+Q
+q
+.498039 .113725 .113725 rg
+BT 1 0 0 1 0 3.5 Tm /F2 8.5 Tf 12 TL (FICTIONAL SAMPLE TENDER - FOR BIDGUARD DEMONSTRATION ONLY) Tj T* ET
+Q
+Q
+q
+1 0 0 1 57.02362 750.5354 cm
+q
+.066667 .094118 .152941 rg
+BT 1 0 0 1 0 7 Tm /F2 15 Tf 22 TL (TENDER SPECIFICATION: 11kV METAL-CLAD VCB SWITCHGEAR) Tj T* ET
+Q
+Q
+q
+1 0 0 1 57.02362 717.5354 cm
+q
+.121569 .160784 .215686 rg
+BT 1 0 0 1 0 17.5 Tm /F1 9.5 Tf 13.5 TL (Tender ID: TND-SAMPLE-11KV-2026-001 \177 Rev A \177 Issue Date: 2026-01-15 \177 Target Delivery Date: 2026-08-15 \177) Tj T* (Currency: INR) Tj T* ET
+Q
+Q
+q
+1 0 0 1 57.02362 686.5354 cm
+q
+.121569 .160784 .215686 rg
+BT 1 0 0 1 0 17.5 Tm /F1 9.5 Tf 13.5 TL (Issuing Authority: Western Grid Utilities Corp. \(Fictional Entity\) \177 Project: 33/11kV Urban Distribution Substation) Tj T* (Upgrade) Tj T* ET
+Q
+Q
+q
+1 0 0 1 57.02362 658.5354 cm
+q
+.121569 .160784 .215686 rg
+BT 1 0 0 1 0 6.5 Tm /F2 11.5 Tf 18 TL (1. Technical Requirements Matrix) Tj T* ET
+Q
+Q
+q
+1 0 0 1 57.02362 614.0354 cm
+q
+.121569 .160784 .215686 rg
+BT 1 0 0 1 0 31 Tm /F1 9.5 Tf 13.5 TL (REQ-IEC-62271: Switchgear panels shall be type-tested per IEC 62271-200 for 31.5 kA 3-second short-time) Tj T* (withstand current and internal arc classification IAC AFLR 31.5 kA 1s. Valid CPRI/ASTA/ERDA type test) Tj T* (certificates are mandatory.) Tj T* ET
+Q
+Q
+q
+1 0 0 1 57.02362 583.0354 cm
+q
+.121569 .160784 .215686 rg
+BT 1 0 0 1 0 17.5 Tm /F1 9.5 Tf 13.5 TL (REQ-IP4X: Enclosure ingress protection shall be minimum IP4X for outer enclosure and IP2X between internal) Tj T* (compartments per IEC 60529.) Tj T* ET
+Q
+Q
+q
+1 0 0 1 57.02362 552.0354 cm
+q
+.121569 .160784 .215686 rg
+BT 1 0 0 1 0 17.5 Tm /F1 9.5 Tf 13.5 TL (REQ-RELAYS: Numerical protection and control relays shall natively support IEC 61850 Edition 2 communication) Tj T* (protocol with dual redundant fiber-optic Ethernet ports.) Tj T* ET
+Q
+Q
+q
+1 0 0 1 57.02362 521.0354 cm
+q
+.121569 .160784 .215686 rg
+BT 1 0 0 1 0 17.5 Tm /F1 9.5 Tf 13.5 TL (REQ-FAT: Factory Acceptance Test \(FAT\) witnessed by Buyer's representative shall be included in vendor base) Tj T* (scope prior to dispatch.) Tj T* ET
+Q
+Q
+q
+1 0 0 1 57.02362 490.0354 cm
+q
+.121569 .160784 .215686 rg
+BT 1 0 0 1 0 17.5 Tm /F1 9.5 Tf 13.5 TL (REQ-WARRANTY: Minimum defect liability and warranty period shall be 24 months from commissioning or 30) Tj T* (months from dispatch, whichever is earlier.) Tj T* ET
+Q
+Q
+ 
+endstream
+endobj
+11 0 obj
+<<
+/Length 1033
+>>
+stream
+1 0 0 1 0 0 cm  BT /F1 12 Tf 14.4 TL ET
+q
+BT /F1 8 Tf 9.6 TL ET
+.294118 .333333 .388235 rg
+BT 1 0 0 1 51.02362 34.01575 Tm (TND-SAMPLE-11KV-2026-001 Rev A \177 FICTIONAL SAMPLE DATA) Tj T* ET
+BT 1 0 0 1 518.9 34.01575 Tm (Page 2) Tj T* ET
+Q
+q
+1 0 0 1 57.02362 772.5354 cm
+q
+BT 1 0 0 1 0 6.5 Tm 18 TL /F2 11.5 Tf .121569 .160784 .215686 rg (2. Commercial Scope & Bill of Quantities \(BOQ\)) Tj T* ET
+Q
+Q
+q
+1 0 0 1 57.02362 705.5354 cm
+q
+BT 1 0 0 1 0 55.5 Tm 10.5 TL /F3 7.5 Tf .066667 .094118 .152941 rg (| Scope Code | Description | Unit | Qty | Notes |) Tj  T* (| SC-PANELS | 11kV 1250A/630A 31.5kA Metal-Clad VCB Panels | LOT | 1 | 12 Panels |) Tj  T* (| SC-RELAYS | Numerical Protection Relay Suite \(IEC 61850\) | LOT | 1 | Dual Fiber |) Tj  T* (| SC-FAT | Factory Acceptance Test & Type Test Dossier | LOT | 1 | Witnessed |) Tj  T* (| SC-FREIGHT | Inland Freight, Transit Insurance & Delivery | LOT | 1 | DDP Site |) Tj  T* (| SC-COMM | Site Erection Supervision, Testing & Commissioning | LOT | 1 | Mandatory |) Tj T* ET
+Q
+Q
+ 
+endstream
+endobj
+xref
+0 12
+0000000000 65535 f 
+0000000061 00000 n 
+0000000112 00000 n 
+0000000219 00000 n 
+0000000331 00000 n 
+0000000535 00000 n 
+0000000640 00000 n 
+0000000844 00000 n 
+0000000912 00000 n 
+0000001240 00000 n 
+0000001305 00000 n 
+0000004080 00000 n 
+trailer
+<<
+/ID 
+[<9cf4a3d1928330fa1c1566d87986b5c5><9cf4a3d1928330fa1c1566d87986b5c5>]
+% ReportLab generated PDF document -- digest (opensource)
+
+/Info 8 0 R
+/Root 7 0 R
+/Size 12
+>>
+startxref
+5165
+%%EOF
