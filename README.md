@@ -44,38 +44,61 @@ BidGuard is organized into six layers:
 
 ## Local Setup
 
-Requires **Python 3.11+**.
+### 1. Prerequisites
 
-```bash
-python -m venv .venv
-```
+- **Python 3.11 or newer** (`requires-python = ">=3.11"` in `pyproject.toml`).
+- `pip` (included with standard Python installers).
+- **Optional:** Docker Desktop / Docker Engine if you prefer running BidGuard in a container.
 
-Activate the virtual environment:
+Check your Python version from the repository root:
 
 - **Windows (PowerShell):**
   ```powershell
+  python --version
+  ```
+- **macOS / Linux:**
+  ```bash
+  python3 --version
+  ```
+
+### 2. Create and Activate a Virtual Environment
+
+- **Windows (PowerShell):**
+  ```powershell
+  python -m venv .venv
   .\.venv\Scripts\Activate.ps1
   ```
-- **Linux / macOS:**
+- **macOS / Linux:**
   ```bash
+  python3 -m venv .venv
   source .venv/bin/activate
   ```
 
-Install the package with development dependencies:
+### 3. Install BidGuard and Development Dependencies
 
-```bash
-pip install -e .[dev]
+Install the package in editable mode along with its declared `dev` dependencies (`pytest>=8.0`):
+
+```powershell
+python -m pip install --upgrade pip
+pip install -e ".[dev]"
 ```
 
-### Optional Environment Configuration
+*(Quoting `".[dev]"` works in both PowerShell and macOS/Linux shells such as `zsh`.)*
 
-Copy `.env.example` to `.env` if you want to customize settings:
+### 4. Optional Environment Configuration (Offline Demo Ready)
 
-```bash
-cp .env.example .env
-```
+Copy `.env.example` to `.env` only if you want to customize local settings:
 
-All external API keys are **optional**; BidGuard runs fully offline without them:
+- **Windows (PowerShell):**
+  ```powershell
+  Copy-Item .env.example .env
+  ```
+- **macOS / Linux:**
+  ```bash
+  cp .env.example .env
+  ```
+
+All external API keys (`GOOGLE_API_KEY`, `OPENAI_API_KEY`, `DATA_GOV_IN_API_KEY`, `NEWS_API_KEY`) are **optional** and can be left unset for a complete offline demo.
 
 | Variable | Purpose | Default |
 |---|---|---|
@@ -92,7 +115,7 @@ All external API keys are **optional**; BidGuard runs fully offline without them
 
 ## Running Tests & Benchmarks
 
-Run the full test suite:
+Run the full test suite from the activated virtual environment:
 
 ```bash
 pytest
@@ -108,29 +131,34 @@ pytest tests/test_adversarial_benchmark.py -v
 
 ## Running the Streamlit UI
 
-Launch the interactive forensic review workspace (default port `8501`):
+Start the interactive forensic review workspace:
 
 ```bash
 streamlit run src/bidguard/ui/app.py
 ```
 
-The UI supports loading the built-in sample tender package (`data/sample_tender/` + `data/historical_deliveries.csv`) or uploading custom tender and bidder files, inspecting page-quality warnings and revisions, reviewing source-grounded citations, adjusting commercial assumptions (`BidGuardSettings`), applying `HumanOverrideRecord` gate overrides, viewing sensitivity results, and downloading JSON / Markdown / HTML audit reports.
+1. Open **`http://localhost:8501`** in your browser (Streamlit usually opens it automatically).
+2. In the left sidebar under **1. Tender Package Source**, **Sample Tender (data/sample_tender/)** is selected by default and loads the bundled sample tender PDFs along with `data/historical_deliveries.csv`.
+3. Click **Run / Re-evaluate Pipeline** in the sidebar to run the evaluation, inspect page-quality warnings and citations, test `HumanOverrideRecord` gate overrides, or download JSON / Markdown / HTML audit reports.
+4. To stop the app, press **`Ctrl+C`** in the terminal where Streamlit is running.
 
 ---
 
-## Running the FastMCP Server
+## Running the MCP Server
 
-The MCP server (`src/bidguard/mcp_server/server.py`) supports both `stdio` and `streamable-http` transports:
+The MCP server (`src/bidguard/mcp_server/server.py`) supports two transports:
 
-- **stdio (default):**
+- **`stdio` (default — for MCP clients):**
   ```bash
   python -m bidguard.mcp_server.server --transport stdio
   ```
+  `stdio` communicates over standard input/output for integration with an MCP client (such as an IDE or agent host). It does **not** open a browser or bind a network port.
 
-- **Streamable HTTP (default `127.0.0.1:8000`):**
+- **Streamable HTTP (local HTTP endpoint):**
   ```bash
   python -m bidguard.mcp_server.server --transport streamable-http --host 127.0.0.1 --port 8000
   ```
+  Connect MCP HTTP clients to **`http://127.0.0.1:8000/mcp`**. Press **`Ctrl+C`** in the terminal to stop the server.
 
 CLI flags:
 - `--transport`: `stdio` (default) or `streamable-http`
@@ -146,39 +174,54 @@ Fictional sample procurement data is provided under `data/`:
 - `data/sample_tender/`: Fictional 11kV Metal-Clad Switchgear tender specification, Addendum #1 (for revision/supersession testing), and three fictional bidder response PDFs.
 - `data/historical_deliveries.csv`: Fictional PO-to-actual delivery records used by `LeadTimeOracle` for training and validation.
 
+> **Note:** All sample vendors, tender documents, and delivery records in `data/` are fictional and for demonstration and testing only. Scanned or image-only PDF pages are flagged for human visual review (`VISUAL_REVIEW_REQUIRED`) rather than automatically OCR'd.
+
 ---
 
-## Docker
+## Docker (Optional)
 
-Build the container image (requires `data/` to be present in the build context):
+Ensure Docker Engine / Docker Desktop is running, then build the image from the repository root (`data/` must be present in the build context):
 
 ```bash
 docker build -t bidguard .
 ```
 
-Run the **Streamlit UI** (default `CMD`, exposed on port `8501`):
-
-```bash
-docker run --rm -p 8501:8501 bidguard
-```
-
-Run the **FastMCP server over Streamable HTTP** (exposed on port `8000`):
-
-```bash
-docker run --rm -p 8000:8000 bidguard python -m bidguard.mcp_server.server --transport streamable-http --host 0.0.0.0 --port 8000
-```
-
-Run the **FastMCP server over stdio**:
-
-```bash
-docker run --rm -i bidguard python -m bidguard.mcp_server.server --transport stdio
-```
+- **Run the Streamlit UI** (default `CMD`; exposes port `8501` at `http://localhost:8501`):
+  ```bash
+  docker run --rm -p 8501:8501 bidguard
+  ```
+- **Run the FastMCP server over Streamable HTTP** (exposes port `8000` at `http://127.0.0.1:8000/mcp`):
+  ```bash
+  docker run --rm -p 8000:8000 bidguard python -m bidguard.mcp_server.server --transport streamable-http --host 0.0.0.0 --port 8000
+  ```
+- **Run the FastMCP server over `stdio`** (no network port; communicates via stdin/stdout):
+  ```bash
+  docker run --rm -i bidguard python -m bidguard.mcp_server.server --transport stdio
+  ```
 
 ---
 
-## Limitations
+## Troubleshooting
+
+- **Missing or wrong Python version:** Verify `python --version` (or `python3 --version` on macOS/Linux) reports **3.11+**. On Windows, if multiple Python versions are installed, create the environment with `py -3.11 -m venv .venv`.
+- **PowerShell activation blocked:** If `.\.venv\Scripts\Activate.ps1` fails with an execution policy error, run:
+  ```powershell
+  Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
+  ```
+  Then retry `.\.venv\Scripts\Activate.ps1`.
+- **Installation failures:** Make sure your virtual environment is activated, upgrade `pip` (`python -m pip install --upgrade pip`), and quote the extras target (`pip install -e ".[dev]"`).
+- **Busy ports (`8501` or `8000`):** Stop the conflicting process or specify another port:
+  - Streamlit: `streamlit run src/bidguard/ui/app.py --server.port 8502`
+  - MCP Streamable HTTP: `python -m bidguard.mcp_server.server --transport streamable-http --port 8001`
+- **Docker Engine not running:** Start Docker Desktop (Windows/macOS) or the `docker` daemon (Linux) before running `docker build` or `docker run`.
+- **Missing external registry data (`NOT_VERIFIED`):** When `DATA_GOV_IN_API_KEY` or `NEWS_API_KEY` are unset or unreachable offline, `VendorScoreAgent` / `VendorRegistryConnector` intentionally returns `NOT_VERIFIED` instead of fabricating external checks.
+
+---
+
+## Limitations & Verification Status
 
 - **No fabricated external verification:** When live external registry or news APIs are unconfigured or unreachable, `VendorScoreAgent` / `VendorRegistryConnector` returns `NOT_VERIFIED` rather than inventing external checks.
 - **No automatic OCR for scanned PDFs:** Image-only or garbled PDF pages are flagged with `SCANNED_IMAGE_ONLY` / `GARBLED_OCR_TEXT` and `VISUAL_REVIEW_REQUIRED` for human inspection rather than silently OCR'd.
 - **Local deterministic verification:** NLI stance classification and compliance extraction run locally using deterministic rules and hybrid BM25/TF-IDF retrieval; ambiguous or conflicting clauses escalate for human review.
 - **Fictional sample data:** All tenders, vendors, and delivery records in `data/` are synthetic and for demonstration and testing only.
+- **Verification status:** The full test suite (`pytest`) passed **58 tests** after installing the declared dependencies. Live Streamlit UI and Docker container runs have not been verified in the latest repository check.

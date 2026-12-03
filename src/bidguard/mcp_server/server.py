@@ -1396,6 +1396,18 @@ def _register_tools_on_fastmcp(mcp: Any) -> Any:
             },
         )
 
+    if hasattr(mcp, "custom_route"):
+        @mcp.custom_route("/health", methods=["GET"])
+        async def health(_request: Request) -> JSONResponse:
+            return JSONResponse(
+                {
+                    "status": "ok",
+                    "server": SERVER_NAME,
+                    "version": SERVER_VERSION,
+                    "tools": list(TOOL_NAMES),
+                }
+            )
+
     return mcp
 
 

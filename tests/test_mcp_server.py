@@ -212,110 +212,122 @@ def test_all_six_mcp_tools_end_to_end(tmp_path: Path) -> None:
     assert len(evaluated["limitations"]) > 0
 
 
-def _call_asgi_sync(
-    app: Any,
-    method: str,
-    path: str,
-    body: dict[str, Any] | None = None,
-) -> tuple[int, dict[str, Any]]:
-    payload = json.dumps(body).encode("utf-8") if body is not None else b""
-    sent: list[dict[str, Any]] = []
-    done = False
-
-    async def receive() -> dict[str, Any]:
-        nonlocal done
-        if not done:
-            done = True
-            return {"type": "http.request", "body": payload, "more_body": False}
-        return {"type": "http.disconnect"}
-
-    async def send(msg: dict[str, Any]) -> None:
-        sent.append(msg)
-
-    scope = {
-        "type": "http",
-        "asgi": {"version": "3.0"},
-        "http_version": "1.1",
-        "method": method,
-        "path": path,
-        "raw_path": path.encode("ascii"),
-        "query_string": b"",
-        "headers": [(b"content-type", b"application/json")],
-        "scheme": "http",
-        "server": ("testserver", 80),
-    }
-    coro = app(scope, receive, send)
-    try:
-        while True:
-            coro.send(None)
-    except StopIteration:
-        pass
-    status = next(m["status"] for m in sent if m["type"] == "http.response.start")
-    raw = b"".join(m.get("body", b"") for m in sent if m["type"] == "http.response.body")
-    return status, json.loads(raw.decode("utf-8"))
+def _parse_mcp_http_payload(response: Any) -> dict[str, Any]:
+    """Parse either application/json or text/event-stream SSE MCP HTTP response."""
+    content_type = response.headers.get("content-type", "")
+    if "text/event-stream" in content_type:
+        for line in response.text.splitlines():
+            if line.startswith("data:"):
+                raw = line[len("data:") :].strip()
+                if raw:
+                    return json.loads(raw)
+        raise AssertionError(f"No JSON-RPC data line found in SSE response: {response.text!r}")
+    return response.json()
 
 
 def test_streamable_http_transport_jsonrpc() -> None:
+    import asyncio
+    from contextlib import nullcontext
+    import httpx
+
     app = create_streamable_http_app()
 
-    health_status, health_body = _call_asgi_sync(app, "GET", "/health")
-    assert health_status == 200
-    assert health_body["status"] == "ok"
+    async def _run_http_checks() -> None:
+        lifespan_ctx = app.lifespan(app) if hasattr(app, "lifespan") else nullcontext()
+        async with lifespan_ctx:
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=app),
+                base_url="http://testserver",
+                timeout=15.0,
+            ) as client:
+                health_resp = await client.get("/health")
+                assert health_resp.status_code == 200
+                health_body = health_resp.json()
+                assert health_body["status"] == "ok"
 
-    init_status, init_body = _call_asgi_sync(
-        app,
-        "POST",
-        "/mcp",
-        {
-            "jsonrpc": "2.0",
-            "id": 1,
-            "method": "initialize",
-            "params": {"protocolVersion": "2025-03-26", "capabilities": {}},
-        },
-    )
-    assert init_status == 200
-    assert init_body["result"]["serverInfo"]["name"] == "bidguard-mcp"
+                headers = {"Accept": "application/json, text/event-stream"}
+                init_resp = await client.post(
+                    "/mcp",
+                    json={
+                        "jsonrpc": "2.0",
+                        "id": 1,
+                        "method": "initialize",
+                        "params": {
+                            "protocolVersion": "2025-03-26",
+                            "capabilities": {},
+                            "clientInfo": {"name": "bidguard-test", "version": "1.0"},
+                        },
+                    },
+                    headers=headers,
+                )
+                assert init_resp.status_code == 200
+                init_body = _parse_mcp_http_payload(init_resp)
+                assert init_body["result"]["serverInfo"]["name"] == "bidguard-mcp"
 
-    list_status, list_body = _call_asgi_sync(
-        app,
-        "POST",
-        "/mcp",
-        {"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}},
-    )
-    assert list_status == 200
-    tools = list_body["result"]["tools"]
-    assert tuple(t["name"] for t in tools) == TOOL_NAMES
+                session_id = init_resp.headers.get("mcp-session-id")
+                if session_id:
+                    headers["mcp-session-id"] = session_id
 
-    call_status, call_body = _call_asgi_sync(
-        app,
-        "POST",
-        "/mcp",
-        {
-            "jsonrpc": "2.0",
-            "id": 3,
-            "method": "tools/call",
-            "params": {
-                "name": "predict_lead_time",
-                "arguments": {"equipment_category": "switchgear"},
-            },
-        },
-    )
-    assert call_status == 200
-    assert call_body["result"]["isError"] is False
-    payload = call_body["result"]["structuredContent"]
-    assert payload["equipment_category"] == "switchgear"
-    assert payload["prediction_label"] == PredictionSourceLabel.INDUSTRY_PRIOR_ESTIMATE.value
-    assert payload["delivery_score"] is None
+                notif_resp = await client.post(
+                    "/mcp",
+                    json={
+                        "jsonrpc": "2.0",
+                        "method": "notifications/initialized",
+                        "params": {},
+                    },
+                    headers=headers,
+                )
+                assert notif_resp.status_code in (200, 202, 204)
+
+                list_resp = await client.post(
+                    "/mcp",
+                    json={"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}},
+                    headers=headers,
+                )
+                assert list_resp.status_code == 200
+                list_body = _parse_mcp_http_payload(list_resp)
+                tools = list_body["result"]["tools"]
+                assert tuple(t["name"] for t in tools) == TOOL_NAMES
+
+                call_resp = await client.post(
+                    "/mcp",
+                    json={
+                        "jsonrpc": "2.0",
+                        "id": 3,
+                        "method": "tools/call",
+                        "params": {
+                            "name": "predict_lead_time",
+                            "arguments": {"equipment_category": "switchgear"},
+                        },
+                    },
+                    headers=headers,
+                )
+                assert call_resp.status_code == 200
+                call_body = _parse_mcp_http_payload(call_resp)
+                assert call_body["result"]["isError"] is False
+                payload = call_body["result"]["structuredContent"]
+                assert payload["equipment_category"] == "switchgear"
+                assert payload["prediction_label"] == PredictionSourceLabel.INDUSTRY_PRIOR_ESTIMATE.value
+                assert payload["delivery_score"] is None
+
+    asyncio.run(_run_http_checks())
 
 
 def test_stdio_transport_subprocess() -> None:
+    import threading
+
     requests = [
         {
             "jsonrpc": "2.0",
             "id": 1,
             "method": "initialize",
-            "params": {"protocolVersion": "2025-03-26", "capabilities": {}},
+            "params": {
+                "protocolVersion": "2025-03-26",
+                "capabilities": {},
+                "clientInfo": {"name": "bidguard-test", "version": "1.0"},
+            },
         },
+        {"jsonrpc": "2.0", "method": "notifications/initialized", "params": {}},
         {"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}},
         {
             "jsonrpc": "2.0",
@@ -327,22 +339,54 @@ def test_stdio_transport_subprocess() -> None:
             },
         },
     ]
-    stdin_data = "\n".join(json.dumps(req) for req in requests) + "\n"
     src_path = str(Path(__file__).resolve().parents[1] / "src")
     env = dict(os.environ)
     env["PYTHONPATH"] = (
         f"{src_path}{os.pathsep}{env['PYTHONPATH']}" if env.get("PYTHONPATH") else src_path
     )
-    proc = subprocess.run(
+    # Keep stdin open until all 3 JSON-RPC responses arrive so FastMCP's anyio
+    # stdio loop does not cancel in-flight tools/call on premature stdin EOF.
+    proc = subprocess.Popen(
         [sys.executable, "-m", "bidguard.mcp_server.server", "--transport", "stdio"],
-        input=stdin_data,
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
         text=True,
-        capture_output=True,
         env=env,
-        timeout=20,
-        check=True,
     )
-    lines = [line.strip() for line in proc.stdout.splitlines() if line.strip()]
+    assert proc.stdin is not None and proc.stdout is not None
+    lines: list[str] = []
+    timed_out = False
+
+    def _kill_on_timeout() -> None:
+        nonlocal timed_out
+        timed_out = True
+        proc.kill()
+
+    timer = threading.Timer(20.0, _kill_on_timeout)
+    timer.start()
+    try:
+        for req in requests:
+            proc.stdin.write(json.dumps(req) + "\n")
+        proc.stdin.flush()
+
+        while len(lines) < 3:
+            line = proc.stdout.readline()
+            if not line:
+                break
+            stripped = line.strip()
+            if stripped:
+                lines.append(stripped)
+
+        proc.stdin.close()
+        proc.wait(timeout=15)
+    finally:
+        timer.cancel()
+        if proc.poll() is None:
+            proc.kill()
+
+    assert timed_out is False, "stdio MCP server subprocess timed out"
+    assert proc.returncode == 0
     assert len(lines) == 3
     responses = [json.loads(line) for line in lines]
     assert responses[0]["id"] == 1

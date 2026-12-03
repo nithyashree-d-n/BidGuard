@@ -44,6 +44,7 @@ _PDF_TD_RE = re.compile(r"([-+]?\d*\.?\d+)\s+([-+]?\d*\.?\d+)\s+T[dD]")
 _PDF_TJ_SINGLE_RE = re.compile(r"\((?:\\.|[^\\()])*\)\s*Tj")
 _PDF_TJ_ARRAY_RE = re.compile(r"\[(.*?)\]\s*TJ", re.DOTALL)
 _PDF_STRING_TOKEN_RE = re.compile(r"\((?:\\.|[^\\()])*\)")
+_PDF_DO_OP_RE = re.compile(rb"(?:^|[\s\[\]/()])/[A-Za-z0-9_.-]+\s+Do(?:\s|$)")
 
 
 class ParsedChunk(BaseModel):
@@ -309,6 +310,61 @@ def _extract_pdf_pages_pure_python(path: Path) -> list[dict[str, Any]]:
     return pages
 
 
+def _resolve_pdf_obj(obj: Any) -> Any:
+    """Resolve a pdfminer PDFObjRef if needed."""
+    while hasattr(obj, "resolve"):
+        obj = obj.resolve()
+    return obj
+
+
+def _pdfplumber_page_has_image(page: Any) -> bool:
+    """Return True when a pdfplumber page contains image objects or image XObject invocations."""
+    if getattr(page, "images", []):
+        return True
+    page_obj = getattr(page, "page_obj", None)
+    if page_obj is None:
+        return False
+
+    try:
+        resources = _resolve_pdf_obj(getattr(page_obj, "resources", None))
+    except Exception:
+        resources = None
+
+    has_xobject = False
+    if isinstance(resources, dict):
+        try:
+            xobjects = _resolve_pdf_obj(resources.get("XObject"))
+        except Exception:
+            xobjects = None
+        if isinstance(xobjects, dict) and xobjects:
+            has_xobject = True
+            for ref in xobjects.values():
+                try:
+                    resolved = _resolve_pdf_obj(ref)
+                except Exception:
+                    continue
+                attrs = getattr(resolved, "attrs", None)
+                if isinstance(attrs, dict):
+                    subtype = attrs.get("Subtype")
+                    if (
+                        str(subtype) in {"/Image", "Image", "/'Image'"}
+                        or getattr(subtype, "name", None) == "Image"
+                    ):
+                        return True
+
+    if has_xobject:
+        contents = getattr(page_obj, "contents", None) or []
+        for stream in contents:
+            try:
+                data = stream.get_data()
+            except Exception:
+                continue
+            if isinstance(data, bytes) and _PDF_DO_OP_RE.search(data):
+                return True
+
+    return False
+
+
 def _extract_pdf_pages_pdfplumber(path: Path) -> list[dict[str, Any]]:
     """Extract PDF pages using pdfplumber when installed."""
     pages: list[dict[str, Any]] = []
@@ -338,7 +394,7 @@ def _extract_pdf_pages_pdfplumber(path: Path) -> list[dict[str, Any]]:
                         }
                     )
                     cursor = idx + len(w_text)
-            image_only = not text.strip() and bool(getattr(page, "images", []))
+            image_only = not text.strip() and _pdfplumber_page_has_image(page)
             pages.append(
                 {
                     "page_number": page_num,
