@@ -403,3 +403,23 @@ def test_evaluate_ignores_old_revision_and_citations_match_db(tmp_path):
     for c in out["citations"]:
         page = store.list_doc_pages(c["doc_version_id"])[c["page_number"] - 1].text_content
         assert page[c["char_start"]:c["char_end"]] == c["quote_text"]
+
+
+@pytest.mark.parametrize("saved", [True, False])
+def test_single_mcp_tools_agree_with_full_evaluation(tmp_path, saved):
+    import json
+    folder = Path(__file__).resolve().parents[1] / "data" / "sample_tender"
+    m = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
+    args = {k: m[k] for k in ("tender", "vendors", "requirements", "scope_items")}
+    files = [{**d, "path": str(folder / d["filename"])} for d in m["documents"]]
+    if saved:
+        db = str(tmp_path / "s.db")
+        call_tool("ingest_tender_package", {**args, "files": files, "db_path": db})
+        args = {"tender": m["tender"]["tender_id"], "db_path": db}
+    else:
+        args["files_by_vendor"] = {f["vendor_id"]: [f["path"]] for f in files if f["vendor_id"]}
+    full = call_tool("evaluate_tender_package", args)
+    assert {r["vendor_id"]: r["evaluated_cost_expected"] for r in call_tool("level_bids", args)["results"]} == \
+        {r["vendor_id"]: r["evaluated_cost_expected"] for r in full["bid_leveling"]["results"]}
+    assert {x["vendor_id"]: x["overall_verdict"] for x in call_tool("check_compliance", args)["vendor_matrices"]} == \
+        {x["vendor_id"]: x["overall_verdict"] for x in full["spec_guard"]["vendor_matrices"]}

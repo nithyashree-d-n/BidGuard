@@ -1,0 +1,3 @@
+# The workspace CSS uses light surfaces, so dark-mode text would be unreadable.
+[theme]
+base = "light"

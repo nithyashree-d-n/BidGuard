@@ -235,4 +235,4 @@ docker build -t bidguard .
 - **Unmentioned scope is priced:** If a bidder does not address a scope item, the tender's configured rate is added to its evaluated cost. Confirm such items with the bidder before award.
 - **Delivery needs a scoring rule:** Without a configured `delivery_scoring_rule`, delivery scores zero for every bidder and the ranking is reported as unreliable.
 - **Wording rules are not exhaustive:** Unusual bid wording can be misread; a person should confirm important decisions.
-- **Verification status:** The full test suite (`pytest`) passed **144 tests** on Windows with Python 3.12 and pandas 2.2.3, including the 12-case adversarial benchmark, automated Streamlit UI tests, and real MCP clients. The Streamlit server was also started and responded. Docker and live registry/news lookups have not been verified.
+- **Verification status:** The full test suite (`pytest`) passed **146 tests** on Windows with Python 3.12 and pandas 2.2.3, including the 12-case adversarial benchmark, automated Streamlit UI tests, and real MCP clients. The Streamlit server was also started and responded. Docker and live registry/news lookups have not been verified.

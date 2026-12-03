@@ -13,6 +13,7 @@ RUN useradd --create-home --shell /bin/bash bidguard
 COPY pyproject.toml README.md ./
 COPY src/ ./src/
 COPY data/ ./data/
+COPY .streamlit/ ./.streamlit/
 
 RUN pip install --upgrade pip && \
     pip install . && \

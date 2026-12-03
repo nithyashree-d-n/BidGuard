@@ -587,6 +587,12 @@ def _tool_level_bids(arguments: Mapping[str, Any]) -> dict[str, Any]:
     store = _open_store(arguments.get("db_path"))
     tender = _coerce_tender(arguments.get("tender"), store=store)
     scope_items = _coerce_scope_items(arguments.get("scope_items"), tender.tender_id, store=store)
+    # Codes of the other register keep e.g. REQ-FAT rows out of SC-FAT, as in the pipeline.
+    other_codes = [
+        x.code
+        for x in _coerce_requirements(arguments.get("requirements"), tender.tender_id, store=store)
+        if x.code
+    ]
     top_k = int(arguments.get("top_k", 5))
 
     single_vendor_arg = arguments.get("vendor")
@@ -608,6 +614,7 @@ def _tool_level_bids(arguments: Mapping[str, Any]) -> dict[str, Any]:
             vendor=vendor,
             scope_items=scope_items,
             documents=docs_by_vendor.get(vendor.vendor_id, ()),
+            other_codes=other_codes,
             store=store,
             top_k=top_k,
         )
@@ -631,6 +638,7 @@ def _tool_level_bids(arguments: Mapping[str, Any]) -> dict[str, Any]:
         vendors=vendors,
         scope_items=scope_items,
         documents_by_vendor=docs_by_vendor,
+        other_codes=other_codes,
         store=store,
         top_k=top_k,
     )
@@ -647,6 +655,12 @@ def _tool_check_compliance(arguments: Mapping[str, Any]) -> dict[str, Any]:
     requirements = _coerce_requirements(
         arguments.get("requirements"), tender.tender_id, store=store
     )
+    # Codes of the other register keep e.g. REQ-FAT rows out of SC-FAT, as in the pipeline.
+    other_codes = [
+        x.code
+        for x in _coerce_scope_items(arguments.get("scope_items"), tender.tender_id, store=store)
+        if x.code
+    ]
     top_k = int(arguments.get("top_k", 5))
 
     single_vendor_arg = arguments.get("vendor")
@@ -668,6 +682,7 @@ def _tool_check_compliance(arguments: Mapping[str, Any]) -> dict[str, Any]:
             vendor=vendor,
             requirements=requirements,
             documents=docs_by_vendor.get(vendor.vendor_id, ()),
+            other_codes=other_codes,
             store=store,
             top_k=top_k,
         )
@@ -691,6 +706,7 @@ def _tool_check_compliance(arguments: Mapping[str, Any]) -> dict[str, Any]:
         vendors=vendors,
         requirements=requirements,
         documents_by_vendor=docs_by_vendor,
+        other_codes=other_codes,
         store=store,
         top_k=top_k,
     )
@@ -971,6 +987,7 @@ _TOOL_DEFINITIONS: dict[str, dict[str, Any]] = {
                 "scope_items": {"type": "array", "items": {"type": "object"}},
                 "files_by_vendor": {"type": "object"},
                 "files": {"type": "array", "items": {"type": ["object", "string"]}},
+                "requirements": {"type": "array", "items": {"type": "object"}},
                 "db_path": {"type": ["string", "null"]},
                 "top_k": {"type": "integer", "default": 5},
             },
@@ -993,6 +1010,7 @@ _TOOL_DEFINITIONS: dict[str, dict[str, Any]] = {
                 "requirements": {"type": "array", "items": {"type": "object"}},
                 "files_by_vendor": {"type": "object"},
                 "files": {"type": "array", "items": {"type": ["object", "string"]}},
+                "scope_items": {"type": "array", "items": {"type": "object"}},
                 "db_path": {"type": ["string", "null"]},
                 "top_k": {"type": "integer", "default": 5},
             },
@@ -1279,6 +1297,7 @@ def _register_tools_on_fastmcp(mcp: Any) -> Any:
         scope_items: list[dict[str, Any]] | None = None,
         files_by_vendor: dict[str, list[dict[str, Any] | str]] | None = None,
         files: list[dict[str, Any] | str] | None = None,
+        requirements: list[dict[str, Any]] | None = None,
         db_path: str | None = None,
         top_k: int = 5,
     ) -> dict[str, Any]:
@@ -1291,6 +1310,7 @@ def _register_tools_on_fastmcp(mcp: Any) -> Any:
                 "scope_items": scope_items,
                 "files_by_vendor": files_by_vendor,
                 "files": files,
+                "requirements": requirements,
                 "db_path": db_path,
                 "top_k": top_k,
             },
@@ -1304,6 +1324,7 @@ def _register_tools_on_fastmcp(mcp: Any) -> Any:
         requirements: list[dict[str, Any]] | None = None,
         files_by_vendor: dict[str, list[dict[str, Any] | str]] | None = None,
         files: list[dict[str, Any] | str] | None = None,
+        scope_items: list[dict[str, Any]] | None = None,
         db_path: str | None = None,
         top_k: int = 5,
     ) -> dict[str, Any]:
@@ -1316,6 +1337,7 @@ def _register_tools_on_fastmcp(mcp: Any) -> Any:
                 "requirements": requirements,
                 "files_by_vendor": files_by_vendor,
                 "files": files,
+                "scope_items": scope_items,
                 "db_path": db_path,
                 "top_k": top_k,
             },
