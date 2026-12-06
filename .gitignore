@@ -9,3 +9,5 @@ venv/
 .pytest_cache/
 .coverage
 *.db
+*.mp4
+*.mp3

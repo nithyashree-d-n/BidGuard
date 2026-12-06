@@ -1,0 +1,3 @@
+# Installs BidGuard and all dependencies declared in pyproject.toml.
+# Used by Streamlit Community Cloud and `pip install -r requirements.txt`.
+.

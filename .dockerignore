@@ -1,0 +1,15 @@
+.git
+.gitignore
+.venv
+venv
+.pytest_cache
+.coverage
+.env
+__pycache__
+*.py[cod]
+*.egg-info
+build
+dist
+*.db
+*.mp4
+*.mp3

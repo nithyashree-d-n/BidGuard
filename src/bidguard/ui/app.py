@@ -9,12 +9,17 @@ from __future__ import annotations
 import html
 import json
 import re
+import sys
 import tempfile
 import uuid
 from pathlib import Path
 from typing import Any
 
 import streamlit as st
+
+_SRC_DIR = str(Path(__file__).resolve().parents[2])
+if _SRC_DIR not in sys.path:
+    sys.path.insert(0, _SRC_DIR)
 
 from bidguard.agents.lead_time_oracle import (
     DeliveryRecord,
