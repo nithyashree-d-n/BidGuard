@@ -11,3 +11,7 @@ venv/
 *.db
 *.mp4
 *.mp3
+
+BidGuard_Judge_Submission_Brief.pdf
+bidguard_thumbnail.jpg
+gallery_images/
