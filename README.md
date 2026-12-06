@@ -1,6 +1,52 @@
 # BidGuard
 
-**BidGuard** is a forensic procurement bid evaluation and verification engine. It ingests multi-vendor tender packages, extracts and binds tabular and textual evidence with page/character citations, runs specialized commercial/technical/vendor/delivery agents, enforces mandatory pass/fail gates before weighted ranking, and produces reproducible audit bundles.
+**BidGuard** is an automated tool that helps organizations **fairly compare and fact-check vendor bids** (proposals from suppliers) when buying expensive equipment or services.
+
+> **In technical terms:** BidGuard is a forensic procurement bid evaluation and verification engine. It ingests multi-vendor tender packages, extracts and binds tabular and textual evidence with page/character citations, runs specialized commercial/technical/vendor/delivery agents, enforces mandatory pass/fail gates before weighted ranking, and produces reproducible audit bundles.
+
+---
+
+## What Is BidGuard? (In Plain English)
+
+Suppose an organization needs to buy industrial equipment (like electrical switchgear). They publish a **tender**—a rulebook listing technical requirements, commercial terms, and deadlines. Multiple **vendors** (suppliers) respond with long PDF proposals.
+
+Comparing those proposals manually is slow and error-prone because bids often:
+- Hide extra costs (taxes, shipping, installation) in fine print or footnotes.
+- Use tricky wording such as *"we comply, except for..."* or simply skip a requirement.
+- Include last-minute addendums that replace earlier rules.
+
+**BidGuard** automates this review like a strict, transparent auditor:
+1. **Reads** the tender rules and every vendor's proposal (PDF, CSV, TXT, Markdown).
+2. **Checks** prices, technical compliance, vendor reliability, and delivery timelines.
+3. **Verifies** every finding with **exact page and character citations** so a human reviewer can double-check any claim in seconds.
+4. **Blocks** non-compliant bids using mandatory pass/fail gates *before* ranking the remaining vendors.
+5. **Exports** a complete, reproducible audit report (JSON, Markdown, or HTML).
+
+---
+
+## How It Works (Step by Step)
+
+```text
+Tender & Vendor PDFs
+   │
+   ▼
+1. Intake & Quality Gate ──▶ Reads text & tables; flags blurry/scanned pages & newer revisions
+   │
+   ▼
+2. Knowledge Store       ──▶ Saves tenders, bids, requirements & evidence in SQLite
+   │
+   ▼
+3. 4 Evaluation Agents   ──▶ BidLeveler (fair cost) · SpecGuard (technical rules)
+   │                         VendorScoreAgent (supplier health) · LeadTimeOracle (delivery ETA)
+   ▼
+4. Evidence Verification ──▶ Isolates each bidder; catches contradictions & prompt-injection tricks
+   │
+   ▼
+5. Decision Engine       ──▶ Mandatory Pass/Fail Gates ──▶ Weighted Ranking & Sensitivity Check
+   │
+   ▼
+6. Audit, UI & MCP       ──▶ Audit Reports (JSON/MD/HTML) · Streamlit Dashboard · MCP Server
+```
 
 ---
 
