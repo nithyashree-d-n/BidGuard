@@ -185,6 +185,15 @@ CLI flags:
 - `--host`: Bind host for `streamable-http` (default: `127.0.0.1`)
 - `--port`: Bind port for `streamable-http` (default: `8000`)
 
+### Separate Terminals Overview
+
+If you run multiple services at the same time (activate `.venv` in each terminal first):
+
+- **Terminal 1 (foreground server):** `python -m streamlit run src/bidguard/ui/app.py` — keep running while using `http://localhost:8501`.
+- **Terminal 2 (foreground server):** `python -m bidguard.mcp_server.server --transport streamable-http --host 127.0.0.1 --port 8000` — keep running while HTTP MCP clients connect to `http://127.0.0.1:8000/mcp`.
+- **Terminal 3 (one-off commands):** Run the `fastmcp.Client` verification script, `python -m pytest -v`, or `docker build -t bidguard .`.
+- **`--transport stdio`:** Does not need a dedicated terminal for normal use; your MCP host/IDE spawns it automatically.
+
 ---
 
 ## Sample Tender Data

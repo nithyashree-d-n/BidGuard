@@ -2,7 +2,9 @@ FROM python:3.11-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    PIP_NO_CACHE_DIR=1
+    PIP_NO_CACHE_DIR=1 \
+    PIP_DEFAULT_TIMEOUT=120 \
+    PIP_RETRIES=10
 
 WORKDIR /app
 
@@ -12,12 +14,13 @@ RUN useradd --create-home --shell /bin/bash bidguard
 # Copy project metadata and source first for package installation
 COPY pyproject.toml README.md ./
 COPY src/ ./src/
-COPY data/ ./data/
-COPY .streamlit/ ./.streamlit/
 
 RUN pip install --upgrade pip && \
-    pip install . && \
-    chown -R bidguard:bidguard /app
+    pip install .
+
+COPY data/ ./data/
+COPY .streamlit/ ./.streamlit/
+RUN chown -R bidguard:bidguard /app
 
 USER bidguard
 
