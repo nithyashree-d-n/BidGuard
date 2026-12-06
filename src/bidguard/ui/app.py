@@ -749,7 +749,7 @@ def _render_technical_tab(
                 "Rule": ev.rule_triggered,
             }
         )
-    st.dataframe(rows, use_container_width=True, hide_index=True)
+    st.dataframe(rows, width="stretch", hide_index=True)
 
     st.markdown('<hr class="bg-divider" />', unsafe_allow_html=True)
     st.markdown("#### Requirement vs. Cited Bidder Evidence")
@@ -885,7 +885,7 @@ def _render_commercial_tab(eval_res: EvaluateTenderResult) -> None:
                 "Reliable": "YES" if res.reliable_total else "REVIEW",
             }
         )
-    st.dataframe(summary_rows, use_container_width=True, hide_index=True)
+    st.dataframe(summary_rows, width="stretch", hide_index=True)
 
     selected_vid = st.selectbox(
         "Inspect Bidder Cost Breakdown",
@@ -942,7 +942,7 @@ def _render_commercial_tab(eval_res: EvaluateTenderResult) -> None:
         }
         for sm in bid.scope_mappings
     ]
-    st.dataframe(scope_rows, use_container_width=True, hide_index=True)
+    st.dataframe(scope_rows, width="stretch", hide_index=True)
 
     st.markdown("#### Cost Adjustments & Risk Exposure Items")
     if bid.adjustments:
@@ -958,7 +958,7 @@ def _render_commercial_tab(eval_res: EvaluateTenderResult) -> None:
             }
             for adj in bid.adjustments
         ]
-        st.dataframe(adj_rows, use_container_width=True, hide_index=True)
+        st.dataframe(adj_rows, width="stretch", hide_index=True)
     else:
         st.info("No cost adjustments recorded for this bidder.")
 
@@ -1168,7 +1168,7 @@ def _render_vendor_and_delivery_tab(eval_res: EvaluateTenderResult) -> None:
                     }
                     for f in profile.facts
                 ]
-                st.dataframe(fact_rows, use_container_width=True, hide_index=True)
+                st.dataframe(fact_rows, width="stretch", hide_index=True)
 
     st.markdown('<hr class="bg-divider" />', unsafe_allow_html=True)
     st.markdown("### 2. LeadTimeOracle Delivery Forecasts")
@@ -1246,7 +1246,7 @@ def _render_mcda_sensitivity_audit_tab(eval_res: EvaluateTenderResult) -> None:
                     else f"N/A [{cscore.status}]"
                 )
             ranked_rows.append(row)
-        st.dataframe(ranked_rows, use_container_width=True, hide_index=True)
+        st.dataframe(ranked_rows, width="stretch", hide_index=True)
     else:
         st.warning("No eligible bidders passed mandatory gates for MCDA ranking.")
 
@@ -1260,7 +1260,7 @@ def _render_mcda_sensitivity_audit_tab(eval_res: EvaluateTenderResult) -> None:
             }
             for b in mcda.excluded_bidders
         ]
-        st.dataframe(excl_rows, use_container_width=True, hide_index=True)
+        st.dataframe(excl_rows, width="stretch", hide_index=True)
 
     st.markdown('<hr class="bg-divider" />', unsafe_allow_html=True)
     st.markdown("#### Sensitivity Analysis")
@@ -1282,7 +1282,7 @@ def _render_mcda_sensitivity_audit_tab(eval_res: EvaluateTenderResult) -> None:
             }
             for sc in sens.all_scenarios
         ]
-        st.dataframe(sens_rows, use_container_width=True, hide_index=True)
+        st.dataframe(sens_rows, width="stretch", hide_index=True)
 
     if eval_res.limitations:
         st.markdown("#### System Limitations & Uncertainty Disclosures")
@@ -1299,7 +1299,7 @@ def _render_mcda_sensitivity_audit_tab(eval_res: EvaluateTenderResult) -> None:
             data=export_json(bundle),
             file_name=f"{bundle.tender_id}_audit.json",
             mime="application/json",
-            use_container_width=True,
+            width="stretch",
         )
     with d2:
         st.download_button(
@@ -1307,7 +1307,7 @@ def _render_mcda_sensitivity_audit_tab(eval_res: EvaluateTenderResult) -> None:
             data=export_markdown(bundle),
             file_name=f"{bundle.tender_id}_audit.md",
             mime="text/markdown",
-            use_container_width=True,
+            width="stretch",
         )
     with d3:
         st.download_button(
@@ -1315,7 +1315,7 @@ def _render_mcda_sensitivity_audit_tab(eval_res: EvaluateTenderResult) -> None:
             data=export_html(bundle),
             file_name=f"{bundle.tender_id}_audit.html",
             mime="text/html",
-            use_container_width=True,
+            width="stretch",
         )
 
 
@@ -1482,7 +1482,7 @@ def main() -> None:
         run_clicked = st.button(
             "Run / Re-evaluate Pipeline",
             type="primary",
-            use_container_width=True,
+            width="stretch",
             disabled=not bool(package_files and tender is not None),
         )
 

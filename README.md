@@ -81,10 +81,10 @@ Install the package in editable mode along with its declared `dev` dependencies 
 
 ```powershell
 python -m pip install --upgrade pip
-pip install -e ".[dev]"
+python -m pip install -e ".[dev]"
 ```
 
-*(Quoting `".[dev]"` works in both PowerShell and macOS/Linux shells such as `zsh`.)*
+*(Quoting `".[dev]"` works in both PowerShell and macOS/Linux shells such as `zsh`, and `python -m pip` guarantees installation into the active `.venv`.)*
 
 ### 4. Optional Environment Configuration (Offline Demo Ready)
 
@@ -116,16 +116,16 @@ All external API keys (`GOOGLE_API_KEY`, `OPENAI_API_KEY`, `DATA_GOV_IN_API_KEY`
 
 ## Running Tests & Benchmarks
 
-Run the full test suite from the activated virtual environment:
+Run the full test suite from the activated virtual environment using `python -m pytest` (ensures `.venv` is used rather than a global `pytest` on `PATH`):
 
-```bash
-pytest
+```powershell
+python -m pytest -v
 ```
 
 Run the **12-case adversarial benchmark** (`tests/test_adversarial_benchmark.py`), which validates negation, exceptions, conditionals, responsibility transfer, silence, alternates, conflicts, table context, revisions, deduplication, ambiguous pricing, and unverified public data:
 
-```bash
-pytest tests/test_adversarial_benchmark.py -v
+```powershell
+python -m pytest tests/test_adversarial_benchmark.py -v
 ```
 
 Other test files worth knowing:
@@ -137,10 +137,10 @@ Other test files worth knowing:
 
 ## Running the Streamlit UI
 
-Start the interactive forensic review workspace:
+Start the interactive forensic review workspace from the activated virtual environment:
 
-```bash
-streamlit run src/bidguard/ui/app.py
+```powershell
+python -m streamlit run src/bidguard/ui/app.py
 ```
 
 1. Open **`http://localhost:8501`** in your browser (Streamlit usually opens it automatically).
@@ -155,16 +155,30 @@ streamlit run src/bidguard/ui/app.py
 The MCP server (`src/bidguard/mcp_server/server.py`) supports two transports:
 
 - **`stdio` (default — for MCP clients):**
-  ```bash
+  ```powershell
   python -m bidguard.mcp_server.server --transport stdio
   ```
   `stdio` communicates over standard input/output for integration with an MCP client (such as an IDE or agent host). It does **not** open a browser or bind a network port.
 
 - **Streamable HTTP (local HTTP endpoint):**
-  ```bash
+  ```powershell
   python -m bidguard.mcp_server.server --transport streamable-http --host 127.0.0.1 --port 8000
   ```
   Connect MCP HTTP clients to **`http://127.0.0.1:8000/mcp`**. Press **`Ctrl+C`** in the terminal to stop the server.
+
+  > **Note:** Opening `http://127.0.0.1:8000/mcp` directly in a web browser returns `400 Bad Request: Missing session ID` because it is a Streamable HTTP MCP protocol endpoint, not a web UI. To verify it from another PowerShell terminal while the server is running:
+  > ```powershell
+  > @'
+  > import asyncio
+  > from fastmcp import Client
+  >
+  > async def main():
+  >     async with Client("http://127.0.0.1:8000/mcp") as c:
+  >         print([t.name for t in await c.list_tools()])
+  >
+  > asyncio.run(main())
+  > '@ | python -
+  > ```
 
 CLI flags:
 - `--transport`: `stdio` (default) or `streamable-http`
@@ -186,9 +200,9 @@ Fictional sample procurement data is provided under `data/`:
 
 ## Docker (Optional)
 
-Ensure Docker Engine / Docker Desktop is running, then build the image from the repository root (`data/` must be present in the build context):
+Ensure Docker Engine / Docker Desktop is running, then build the image from the repository root (note the trailing `.` for the build context, and `data/` must be present):
 
-```bash
+```powershell
 docker build -t bidguard .
 ```
 
@@ -215,9 +229,10 @@ docker build -t bidguard .
   Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
   ```
   Then retry `.\.venv\Scripts\Activate.ps1`.
-- **Installation failures:** Make sure your virtual environment is activated, upgrade `pip` (`python -m pip install --upgrade pip`), and quote the extras target (`pip install -e ".[dev]"`).
+- **Installation failures:** Make sure your virtual environment is activated, upgrade `pip` (`python -m pip install --upgrade pip`), and quote the extras target (`python -m pip install -e ".[dev]"`).
+- **`ModuleNotFoundError` when running `pytest`:** If `pytest` is not installed inside `.venv`, PowerShell may fall back to a global `pytest` on `PATH`. Run `python -m pytest -v` (or `.\.venv\Scripts\python.exe -m pytest -v`), or install `dev` extras with `python -m pip install -e ".[dev]"`.
 - **Busy ports (`8501` or `8000`):** Stop the conflicting process or specify another port:
-  - Streamlit: `streamlit run src/bidguard/ui/app.py --server.port 8502`
+  - Streamlit: `python -m streamlit run src/bidguard/ui/app.py --server.port 8502`
   - MCP Streamable HTTP: `python -m bidguard.mcp_server.server --transport streamable-http --port 8001`
 - **Docker Engine not running:** Start Docker Desktop (Windows/macOS) or the `docker` daemon (Linux) before running `docker build` or `docker run`.
 - **`DLL load failed` when starting the UI (Windows):** If an Application Control policy blocks the newest pandas, run `pip install pandas==2.2.3`.
