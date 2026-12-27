@@ -6,6 +6,19 @@
 
 ---
 
+## Why Procurement Teams Need Forensic Bid Verification
+
+In capital equipment and industrial EPC tendering (such as 11kV switchgear, turbines, or plant automation packages), the lowest sticker price is rarely the lowest total evaluated cost. Bid evaluation breaks down in the fine print:
+
+- **Apples-to-oranges pricing:** One vendor quotes ex-works excluding GST, freight, and commissioning; another bundles turnkey delivery—distorting raw price comparisons.
+- **Conditional compliance ("yes, except..."):** Subtle carve-outs, negations, responsibility transfers, and silent omissions routinely slip past manual spreadsheet reviews.
+- **Addendum drift:** Late-stage technical revisions supersede earlier tender clauses, turning stale checklists into award risk.
+- **Unverifiable claims:** Black-box summaries without exact citations cannot survive internal audit, finance sign-off, or public procurement scrutiny.
+
+**BidGuard treats every vendor proposal like an auditable evidence package—not a chat prompt.** Every commercial adjustment, technical compliance call, and pass/fail gate is isolated per bidder, tied to exact page and character offsets, and defended against prompt-injection and fabricated external checks (`NOT_VERIFIED` instead of guessing). Non-compliant bids are blocked at mandatory gates *before* weighted MCDA ranking and sensitivity analysis ever run.
+
+---
+
 ## What Is BidGuard? (In Plain English)
 
 Suppose an organization needs to buy industrial equipment (like electrical switchgear). They publish a **tender**—a rulebook listing technical requirements, commercial terms, and deadlines. Multiple **vendors** (suppliers) respond with long PDF proposals.
